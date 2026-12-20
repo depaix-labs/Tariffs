@@ -1,0 +1,5 @@
+import Executable;
+
+let package: Package = .{
+    .deploy = .{ .products = ["tariff"] },
+};

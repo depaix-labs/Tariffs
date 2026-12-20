@@ -1,0 +1,36 @@
+// A three-step ladder at equal upgrades, with an add-on group and a surcharge.
+// tariff show Examples/ladder.frame
+// tariff show Examples/ladder.frame --variant steep
+// tariff sweep Examples/ladder.frame --range start=890..1190/50 --range step=350..650/50 --ending 90
+
+let name = "Example ladder";
+let unit = "sessions";
+
+let options = [
+    .{ .id = "small", .name = "Small", .measures = .{ .sessions = 3, .weeks = 6 } },
+    .{ .id = "medium", .name = "Medium", .measures = .{ .sessions = 5, .weeks = 10 } },
+    .{ .id = "large", .name = "Large", .measures = .{ .sessions = 7, .weeks = 14 } },
+];
+
+let schedule = .{
+    .kind = .arithmetic,
+    .parameters = .{ .start = 990, .step = 500 },
+    .round = .{ .step = 10 },
+};
+
+// Every scheduled price to the nearest 10.
+let rounding = .{ .unit = 10 };
+
+let tax = .{ .rate = 21 };
+let terms = .{ .instalments = 2, .steps = [.{ .above = 1000, .instalments = 3 }] };
+
+let surcharges = [
+    .{ .id = "complex", .name = "a complex case", .adjustment = .{ .kind = .percent, .amount = 25, .rounding = .{ .unit = 5 } } },
+];
+
+let variants = [
+    .{ .id = "steep", .note = "entry and top pinned per session", .pins = [.{ .option = "small", .unitPrice = 290 }, .{ .option = "large", .unitPrice = 250 }], .round = .{ .step = 50 } },
+    .{ .id = "medium-290", .note = "medium at 290 a session, step kept", .pins = [.{ .option = "medium", .unitPrice = 290 }] },
+    .{ .id = "discount", .note = "the same ends as a quantity discount", .kind = .power, .pins = [.{ .option = "small", .price = 990 }, .{ .option = "large", .price = 1990 }] },
+    .{ .id = "ratios", .note = "the same ends at equal ratios", .kind = .geometric, .pins = [.{ .option = "small", .price = 990 }, .{ .option = "large", .price = 1990 }] },
+];
