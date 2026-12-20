@@ -18,6 +18,12 @@ public struct Menu: Codable, Sendable, Equatable {
     public var terms: Terms?
     public var surcharges: [Surcharge]
     public var variants: [Variant]
+    /// Named constants formulas read (`base`, `overlap`); variants and fits change them.
+    public var parameters: [String: Double]
+    /// Tables formulas look values up in.
+    public var tables: [Table]
+    /// Past prices, for fitting parameters to them.
+    public var observations: [Observation]
 
     public init(
         name: String,
@@ -30,7 +36,10 @@ public struct Menu: Codable, Sendable, Equatable {
         tax: Tax? = nil,
         terms: Terms? = nil,
         surcharges: [Surcharge] = [],
-        variants: [Variant] = []
+        variants: [Variant] = [],
+        parameters: [String: Double] = [:],
+        tables: [Table] = [],
+        observations: [Observation] = []
     ) {
         self.name = name
         self.unit = unit
@@ -43,10 +52,14 @@ public struct Menu: Codable, Sendable, Equatable {
         self.terms = terms
         self.surcharges = surcharges
         self.variants = variants
+        self.parameters = parameters
+        self.tables = tables
+        self.observations = observations
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
+        case parameters, tables, observations
     }
 
     public init(
@@ -64,7 +77,10 @@ public struct Menu: Codable, Sendable, Equatable {
             tax: try container.decodeIfPresent(Tax.self, forKey: .tax),
             terms: try container.decodeIfPresent(Terms.self, forKey: .terms),
             surcharges: try container.decodeIfPresent([Surcharge].self, forKey: .surcharges) ?? [],
-            variants: try container.decodeIfPresent([Variant].self, forKey: .variants) ?? []
+            variants: try container.decodeIfPresent([Variant].self, forKey: .variants) ?? [],
+            parameters: try container.decodeIfPresent([String: Double].self, forKey: .parameters) ?? [:],
+            tables: try container.decodeIfPresent([Table].self, forKey: .tables) ?? [],
+            observations: try container.decodeIfPresent([Observation].self, forKey: .observations) ?? []
         )
     }
 
@@ -183,12 +199,21 @@ extension Menu {
         _ variant: Variant
     ) throws -> Menu {
         var menu = self
-        if variant.kind != nil || !variant.parameters.isEmpty || variant.pins != nil || variant.keep != nil || variant.round != nil {
+        // A name the menu's parameters have is theirs; the rest belong to the schedule.
+        var scheduleParameters: [String: Double] = [:]
+        for (name, value) in variant.parameters {
+            if menu.parameters[name] != nil {
+                menu.parameters[name] = value
+            } else {
+                scheduleParameters[name] = value
+            }
+        }
+        if variant.kind != nil || !scheduleParameters.isEmpty || variant.pins != nil || variant.keep != nil || variant.round != nil {
             var schedule = menu.schedule ?? Schedule(kind: variant.kind ?? .arithmetic)
             if let kind = variant.kind, kind != schedule.kind {
                 schedule = Schedule(kind: kind, on: schedule.on, round: [:])
             }
-            for (name, value) in variant.parameters {
+            for (name, value) in scheduleParameters {
                 guard schedule.kind.parameterNames.contains(name) else {
                     throw TariffError.unknownParameter(name, kind: schedule.kind)
                 }

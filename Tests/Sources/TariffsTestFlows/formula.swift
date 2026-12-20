@@ -1,0 +1,207 @@
+import Foundation
+import Frame
+import Readers
+import Tariffs
+import TestFlows
+
+/// A value menu in code: a programme over three problems, as Examples/value.frame.
+func valueMenu() throws -> Menu {
+    let problem = try Formula("weight * lookup(severity, level) * (1 + perOutcome * outcomes)")
+    return Menu(
+        name: "value",
+        options: [
+            Option(
+                id: "programme",
+                children: [
+                    Option(id: "separation", name: "Separation", measures: ["weight": 1000], formula: problem),
+                    Option(id: "pulling", name: "Pulling", measures: ["weight": 550], formula: problem),
+                    Option(id: "reactivity", name: "Reactivity", measures: ["weight": 900], formula: problem),
+                ],
+                choice: .any,
+                formula: try Formula("round(clamp(base + bundle(price, overlap), floor, ceiling), 50) + lookup(travel, km)"),
+                limit: 2
+            ),
+        ],
+        parameters: ["base": 500, "overlap": 0.5, "perOutcome": 0.06, "floor": 900, "ceiling": 3500],
+        tables: [
+            Table(id: "severity", values: ["mild": 0.8, "noticeable": 1.0, "severe": 1.35, "extreme": 1.75]),
+            Table(id: "travel", steps: [.init(upTo: 20, value: 0), .init(upTo: 40, value: 100), .init(upTo: nil, value: 350)]),
+        ]
+    )
+}
+
+func evaluate(
+    _ source: String,
+    _ menu: Menu = Menu(name: "m", options: [])
+) throws -> Double {
+    var menu = menu
+    menu.options = [Option(id: "x", formula: try Formula(source))]
+    return try menu.quote(Selection(option: "x")).total
+}
+
+let workedExample = Selection(
+    option: "programme",
+    picks: [
+        Pick(id: "separation", inputs: ["level": .text("severe"), "outcomes": .number(2)]),
+        Pick(id: "pulling", inputs: ["level": .text("noticeable"), "outcomes": .number(2)]),
+    ],
+    inputs: ["km": .number(10)]
+)
+
+let formulaFlow = TestFlow(
+    "tariffs.formula",
+    title: "formulas parse with precedence, print back, and evaluate every function",
+    tags: ["tariffs", "formula"]
+) {
+    try Expect.equal(try Formula("1 + 2 * 3 ^ 2").expression.description, "1 + 2 * 3 ^ 2", "prints back")
+    try Expect.equal(try Formula("(1 + 2) * 3").expression.description, "(1 + 2) * 3", "keeps needed parentheses")
+    try Expect.equal(try evaluate("1 + 2 * 3 ^ 2"), 19, "precedence")
+    try Expect.equal(try evaluate("2 ^ 3 ^ 2"), 512, "^ binds right")
+    try Expect.equal(try evaluate("-2 ^ 2"), -4, "unary minus below ^")
+    try Expect.equal(try evaluate("10 - 4 - 3"), 3, "- binds left")
+    try Expect.equal(try evaluate("1_000 / 4"), 250, "underscores in numbers")
+    try Expect.equal(try evaluate("min(3, 1, 2) + max(3, 1, 2)"), 4, "min, max")
+    try Expect.equal(try evaluate("clamp(5000, 900, 3500)"), 3500, "clamp")
+    try Expect.equal(try evaluate("round(2320, 50)"), 2300, "round to 50")
+    try Expect.equal(try evaluate("round(2325, 50)"), 2350, "half rounds away from zero")
+    try Expect.equal(try evaluate("ceil(2301, 50) + floor(2349, 50)"), 4650, "ceil, floor")
+    try Expect.equal(try evaluate("ending(1508, 90)"), 1490, "ending")
+    try Expect.equal(try evaluate("if(2 > 1 && !(1 == 2), 10, 20)"), 10, "if, comparisons, logic")
+    try Expect.equal(try evaluate("if('a' == 'b' || 0, 10, 20)"), 20, "text comparison")
+    try Expect.equal(try evaluate("blocks(8, 3, 300, 4, 250, 200)"), 2100, "blocks: 3×300 + 4×250 + 1×200")
+    try Expect.equal(try evaluate("blocks(2, 3, 300, 4, 250, 200)"), 600, "blocks: inside the first")
+    try Expect.equal(try evaluate("sqrt(16) + abs(-1) + pow(2, 3) + log(exp(2))"), 15, "math")
+    try Expect.equal(try evaluate("count() + sum(1)"), 0, "aggregates over no picks")
+
+    try Expect.throwsError("unknown function") { _ = try Formula("frobnicate(1)") }
+    try Expect.throwsError("wrong arity") { _ = try Formula("clamp(1, 2)") }
+    try Expect.throwsError("blocks needs pairs") { _ = try Formula("blocks(8, 3, 300)") }
+    try Expect.throwsError("unbalanced") { _ = try Formula("(1 + 2") }
+    try Expect.throwsError("trailing input") { _ = try Formula("1 2") }
+    try Expect.throwsError("unknown name") { _ = try evaluate("nope + 1") }
+    try Expect.throwsError("division by zero") { _ = try evaluate("1 / 0") }
+    try Expect.throwsError("text where a number is needed") { _ = try evaluate("'a' + 1") }
+    return []
+}
+
+let quoteFlow = TestFlow(
+    "tariffs.quote",
+    title: "the value equation: the worked example gives 2300 with every step traced; picks are checked",
+    tags: ["tariffs", "quote"]
+) {
+    let menu = try valueMenu()
+    let quote = try menu.quote(workedExample)
+    try Expect.equal(quote.total, 2300, "round50(500 + 1512 + 0.5·616) + 0")
+    try Expect.equal(quote.picks.map(\.price).map { $0.rounded() }, [1512, 616], "each problem's value")
+    let programme = try Expect.notNil(quote.steps.last, "the programme step")
+    func find(_ label: String, in steps: [Step]) -> Step? {
+        for step in steps {
+            if step.label == label { return step }
+            if let found = find(label, in: step.steps) { return found }
+        }
+        return nil
+    }
+    try near(find("bundle(price, overlap)", in: [programme])?.value.number, 1820, "the bundle step", within: 1e-9)
+    try Expect.equal(find("Pulling", in: [programme])?.note, "× 0.5^1 = × 0.5", "the discount is explained")
+    try Expect.equal(find("km", in: [programme])?.note, "input", "where an input came from")
+    try Expect.equal(quote.steps.count, 3, "two picks' own equations, then the programme")
+
+    var far = workedExample
+    far.inputs["km"] = .number(30)
+    try Expect.equal(try menu.quote(far).total, 2400, "travel by distance step")
+    try Expect.equal(try menu.quote(workedExample, exact: true).total, 2320, "exact skips rounding")
+
+    try Expect.throwsError("over the limit") {
+        var three = workedExample
+        three.picks.append(Pick(id: "reactivity", inputs: ["level": .text("mild"), "outcomes": .number(0)]))
+        _ = try menu.quote(three)
+    }
+    try Expect.throwsError("a missing input") {
+        var missing = workedExample
+        missing.picks[0].inputs["level"] = nil
+        _ = try menu.quote(missing)
+    }
+    try Expect.throwsError("an unknown level") {
+        var unknown = workedExample
+        unknown.picks[0].inputs["level"] = .text("catastrophic")
+        _ = try menu.quote(unknown)
+    }
+    try Expect.throwsError("a pick that isn't a child") {
+        var wrong = workedExample
+        wrong.picks[0].id = "programme"
+        _ = try menu.quote(wrong)
+    }
+
+    // Without a formula, picks add to the option's price.
+    var addOns = ladder()
+    addOns.options[1].children = [Option(id: "video", price: 75), Option(id: "report", price: 40)]
+    addOns.options[1].choice = .any
+    let grouped = try addOns.quote(Selection(option: "medium", picks: [Pick(id: "video")]))
+    try Expect.equal(grouped.total, 75, "by default a package with children is a group")
+    addOns.schedule?.rows = ["small", "medium", "large"]
+    let medium = try addOns.quote(Selection(option: "medium", picks: [Pick(id: "video"), Pick(id: "report")]))
+    try Expect.equal(medium.total, 1490 + 115, "add-ons on top of the ladder price")
+    let ladderPick = try ladder().quote(Selection(picks: [Pick(id: "large")]))
+    try Expect.equal(ladderPick.total, 1990, "picking from the menu itself")
+    try Expect.throwsError("two from a pick-one ladder") {
+        _ = try ladder().quote(Selection(picks: [Pick(id: "small"), Pick(id: "large")]))
+    }
+    try Expect.equal(try Pick(parsing: "a:level=severe,outcomes=2"), Pick(id: "a", inputs: ["level": .text("severe"), "outcomes": .number(2)]), "parse a pick")
+    return [.field("total", "\(quote.total)")]
+}
+
+let fitParametersFlow = TestFlow(
+    "tariffs.fit-parameters",
+    title: "fitting recovers parameters from prices the model made, and moves measures and table entries",
+    tags: ["tariffs", "fit"]
+) {
+    var truth = try valueMenu()
+    truth.parameters["base"] = 420
+    truth.parameters["overlap"] = 0.6
+    let selections: [Selection] = [
+        workedExample,
+        Selection(option: "programme", picks: [Pick(id: "pulling", inputs: ["level": .text("noticeable"), "outcomes": .number(0)])], inputs: ["km": .number(5)]),
+        Selection(option: "programme", picks: [
+            Pick(id: "separation", inputs: ["level": .text("mild"), "outcomes": .number(0)]),
+            Pick(id: "reactivity", inputs: ["level": .text("severe"), "outcomes": .number(1)]),
+        ], inputs: ["km": .number(5)]),
+    ]
+    var menu = try valueMenu()
+    menu.observations = try selections.map { Observation(selection: $0, price: try truth.quote($0, exact: true).total) }
+    let result = try menu.fit(["base", "overlap"])
+    try near(result.values[0], 420, "base recovered", within: 1e-3)
+    try near(result.values[1], 0.6, "overlap recovered", within: 1e-6)
+    try Expect.true(result.errorAfter < 1e-3 && result.errorBefore > 10, "error \(result.errorBefore) → \(result.errorAfter)")
+
+    let weight = try menu.fit(["pulling.weight"])
+    try Expect.true(weight.errorAfter < weight.errorBefore, "a measure fits")
+    try Expect.equal(try weight.menu.value(of: "pulling.weight"), weight.values[0], "the fitted menu carries it")
+    let factor = try menu.fit(["severity.severe"])
+    try Expect.true(factor.errorAfter <= factor.errorBefore, "a table entry fits")
+
+    try Expect.throwsError("no observations") { _ = try valueMenu().fit(["base"]) }
+    try Expect.throwsError("unknown value") { _ = try menu.fit(["nope"]) }
+    try Expect.throwsError("a value no price depends on") { _ = try menu.fit(["ceiling"]) }
+    return [.field("fit", "\(result.values) in \(result.iterations) iterations")]
+}
+
+let valueFileFlow = TestFlow(
+    "tariffs.value-file",
+    title: "the value example decodes from frame, with observations, and variants set menu parameters",
+    tags: ["tariffs", "file"]
+) {
+    let url = packageRoot.appendingPathComponent("Examples/value.frame")
+    let menu = try Frame.decode(Menu.self, from: try TextFileReader(url).read().text, filePath: url.path)
+    try Expect.equal(menu.observations.count, 4, "observations")
+    try Expect.equal(menu.observations[0].selection.picks.count, 2, "an observation's picks")
+    try Expect.equal(try menu.quote(menu.observations[0].selection).total, 2300, "the worked example from the file")
+    try Expect.equal(try menu.price(of: ["sessions"]), 2100, "a formula without inputs prices itself")
+    let cheaper = try menu.applying(Variant(id: "v", parameters: ["base": 400]))
+    try Expect.equal(try cheaper.quote(menu.observations[0].selection).total, 2200, "a variant sets a menu parameter")
+    try Expect.throwsError("a bad formula in a file") {
+        _ = try Frame.decode(Menu.self, from: "let options = [.{ .id = \"a\", .formula = \"1 +\" }];")
+    }
+    let json = try JSONEncoder().encode(menu)
+    try Expect.equal(try JSONDecoder().decode(Menu.self, from: json), menu, "JSON round trip with formulas and observations")
+    return []
+}

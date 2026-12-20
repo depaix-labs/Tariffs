@@ -14,6 +14,16 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
     case underdetermined
     case unpriced(String)
     case invalidAdjustment(String)
+    case badFormula(String, String)
+    case unknownName(String)
+    case unknownTable(String)
+    case lookup(String, String)
+    case notANumber(String, String)
+    case divisionByZero(String)
+    case badPick(String)
+    case picks(String, String)
+    case noObservations
+    case fitFailed(String)
 
     public var description: String {
         switch self {
@@ -45,6 +55,26 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
             "option \(option) has no price: no price of its own and no schedule above it"
         case .invalidAdjustment(let text):
             "invalid adjustment: \(text)"
+        case .badFormula(let source, let message):
+            "formula \(source): \(message)"
+        case .unknownName(let name):
+            "\(name) is not an input, a measure of the option or a parameter of the menu"
+        case .unknownTable(let id):
+            "no table \(id)"
+        case .lookup(let table, let key):
+            "table \(table) has no entry for \(key)"
+        case .notANumber(let expression, let value):
+            "\(expression) needs a number, got \(value)"
+        case .divisionByZero(let expression):
+            "division by zero in \(expression)"
+        case .badPick(let text):
+            "bad pick \(text) (want id or id:name=value,name=value)"
+        case .picks(let option, let message):
+            "\(option): \(message)"
+        case .noObservations:
+            "the menu has no observations to fit"
+        case .fitFailed(let message):
+            "fit failed: \(message)"
         }
     }
 }

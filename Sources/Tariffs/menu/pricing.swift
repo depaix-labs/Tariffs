@@ -9,6 +9,8 @@ public struct Priced: Sendable, Equatable {
         case bundle
         /// A group: priced by what is chosen inside it.
         case group
+        /// The option's formula, evaluated without picks or inputs.
+        case formula
     }
 
     public let option: Option
@@ -73,7 +75,7 @@ extension Menu {
             // The schedule's row: the children without children of their own,
             // in order. Groups and bundles beside them are priced by their insides.
             let measure = schedule.on ?? inherited
-            let row = option.children.indices.filter { option.children[$0].children.isEmpty }
+            let row = try Self.row(of: option, schedule)
             let quantities = row.map { index in measure.flatMap { option.children[index].measure($0) } ?? 0 }
             if schedule.kind == .twoPart || schedule.kind == .power {
                 if let missing = zip(row, quantities).first(where: { $0.1 <= 0 }) {
@@ -99,6 +101,11 @@ extension Menu {
         if let own = option.price {
             return Priced(option: option, path: path, price: own, exact: nil, source: .own, children: children, solution: solution)
         }
+        if let formula = option.formula {
+            // Priced here only when it needs no picks or inputs; a quote prices the rest.
+            let value = try? Evaluator(menu: self, exact: false).evaluate(formula, in: Scope(values: Self.measureValues(option)))
+            return Priced(option: option, path: path, price: value?.0, exact: nil, source: .formula, children: children, solution: solution)
+        }
         if let scheduled {
             let price = rounding?.apply(to: scheduled) ?? scheduled
             return Priced(option: option, path: path, price: price, exact: scheduled, source: .schedule, children: children, solution: solution)
@@ -113,5 +120,25 @@ extension Menu {
         }
         guard !option.children.isEmpty else { throw TariffError.unpriced(option.id) }
         return Priced(option: option, path: path, price: nil, exact: nil, source: .group, children: children, solution: solution)
+    }
+
+    /// The positions of the children a schedule prices.
+    static func row(
+        of option: Option,
+        _ schedule: Schedule
+    ) throws -> [Int] {
+        guard !schedule.rows.isEmpty else {
+            return option.children.indices.filter { option.children[$0].children.isEmpty && option.children[$0].formula == nil }
+        }
+        return try schedule.rows.map { id in
+            guard let index = Schedule.index(of: id, ids: option.children.map(\.id)) else { throw TariffError.unknownOption(id) }
+            return index
+        }
+    }
+
+    static func measureValues(
+        _ option: Option
+    ) -> [String: (value: Value, source: String)] {
+        option.measures.mapValues { (Value.number($0), "measure of \(option.name)") }
     }
 }

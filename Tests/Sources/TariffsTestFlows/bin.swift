@@ -26,6 +26,10 @@ enum TariffsFlowSuite: TestFlowRegistry {
         treeFlow,
         sweepFlow,
         fileFlow,
+        formulaFlow,
+        quoteFlow,
+        fitParametersFlow,
+        valueFileFlow,
     ]
 }
 

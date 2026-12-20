@@ -1,0 +1,259 @@
+/// What a buyer chooses: an option, the children picked inside it (each
+/// with its own inputs), inputs for the whole (a zone, a distance), and
+/// surcharges.
+public struct Selection: Codable, Sendable, Equatable {
+    /// The option's path, ids or positions joined by `/`; empty: the menu itself.
+    public var option: String
+    public var picks: [Pick]
+    public var inputs: [String: Value]
+    public var surcharges: [String]
+
+    public init(
+        option: String = "",
+        picks: [Pick] = [],
+        inputs: [String: Value] = [:],
+        surcharges: [String] = []
+    ) {
+        self.option = option
+        self.picks = picks
+        self.inputs = inputs
+        self.surcharges = surcharges
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case option, picks, inputs, surcharges
+    }
+
+    public init(
+        from decoder: any Decoder
+    ) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            option: try container.decodeIfPresent(String.self, forKey: .option) ?? "",
+            picks: try container.decodeIfPresent([Pick].self, forKey: .picks) ?? [],
+            inputs: try container.decodeIfPresent([String: Value].self, forKey: .inputs) ?? [:],
+            surcharges: try container.decodeIfPresent([String].self, forKey: .surcharges) ?? []
+        )
+    }
+
+    public var path: [String] {
+        option.split(separator: "/").map(String.init)
+    }
+}
+
+/// A picked child, with the inputs that belong to it (its severity, how many outcomes).
+public struct Pick: Codable, Sendable, Equatable {
+    public var id: String
+    public var inputs: [String: Value]
+
+    public init(
+        id: String,
+        inputs: [String: Value] = [:]
+    ) {
+        self.id = id
+        self.inputs = inputs
+    }
+
+    public init(
+        from decoder: any Decoder
+    ) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            inputs: try container.decodeIfPresent([String: Value].self, forKey: .inputs) ?? [:]
+        )
+    }
+
+    /// `id` or `id:name=value,name=value`.
+    public init(
+        parsing text: String
+    ) throws {
+        let parts = text.split(separator: ":", maxSplits: 1).map(String.init)
+        guard let id = parts.first, !id.isEmpty else { throw TariffError.badPick(text) }
+        var inputs: [String: Value] = [:]
+        if parts.count == 2 {
+            for assignment in parts[1].split(separator: ",") {
+                let pair = assignment.split(separator: "=", maxSplits: 1).map(String.init)
+                guard pair.count == 2, !pair[0].isEmpty else { throw TariffError.badPick(text) }
+                inputs[pair[0]] = Value(parsing: pair[1])
+            }
+        }
+        self.init(id: id, inputs: inputs)
+    }
+}
+
+/// A price that was asked before, for fitting: a selection and what it cost.
+public struct Observation: Codable, Sendable, Equatable {
+    public var selection: Selection
+    public var price: Double
+    public var note: String
+
+    public init(
+        selection: Selection,
+        price: Double,
+        note: String = ""
+    ) {
+        self.selection = selection
+        self.price = price
+        self.note = note
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case price, note
+    }
+
+    /// The selection's fields sit beside `price` and `note`.
+    public init(
+        from decoder: any Decoder
+    ) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            selection: try Selection(from: decoder),
+            price: try container.decode(Double.self, forKey: .price),
+            note: try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        )
+    }
+
+    public func encode(
+        to encoder: any Encoder
+    ) throws {
+        try selection.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(price, forKey: .price)
+        if !note.isEmpty { try container.encode(note, forKey: .note) }
+    }
+}
+
+/// A selection priced, with every step that led to the price.
+public struct Quote: Sendable, Equatable {
+    public struct Line: Sendable, Equatable {
+        public let id: String
+        public let name: String
+        public let price: Double
+    }
+
+    public struct Applied: Sendable, Equatable {
+        public let surcharge: Surcharge
+        public let before: Double
+        public let after: Double
+    }
+
+    public let option: Option
+    /// The option's own price (its formula, schedule or fixed price), picks
+    /// included when the formula reads them.
+    public let base: Double
+    /// Picks added on top, when the option has no formula of its own.
+    public let added: [Quote.Line]
+    /// Every pick's own price.
+    public let picks: [Quote.Line]
+    public let surcharges: [Applied]
+    public let total: Double
+    public let steps: [Step]
+    public let excludingTax: Double?
+    public let instalments: Int?
+}
+
+extension Menu {
+    /// Prices a selection. `exact` skips the rounding functions of formulas
+    /// (fitting needs smooth prices).
+    public func quote(
+        _ selection: Selection,
+        exact: Bool = false
+    ) throws -> Quote {
+        let path = selection.path
+        let tree = try priced()
+        guard let node = tree.descendant(path) else { throw TariffError.unknownOption(selection.option) }
+        let option = node.option
+        let evaluator = Evaluator(menu: self, exact: exact)
+
+        var picked: [(option: Option, priced: Priced, inputs: [String: Value])] = []
+        for pick in selection.picks {
+            guard let child = node.child(pick.id) else {
+                throw TariffError.picks(option.id, "has no option \(pick.id)")
+            }
+            guard !picked.contains(where: { $0.option.id == child.id }) else {
+                throw TariffError.picks(option.id, "\(child.id) picked twice")
+            }
+            picked.append((child.option, child, pick.inputs))
+        }
+        switch option.choice {
+        case .one where picked.count > 1:
+            throw TariffError.picks(option.id, "picks one option, got \(picked.count)")
+        case .all where !picked.isEmpty:
+            throw TariffError.picks(option.id, "is a bundle; its options come with it")
+        default:
+            break
+        }
+        if let limit = option.limit, picked.count > limit {
+            throw TariffError.picks(option.id, "picks at most \(limit), got \(picked.count)")
+        }
+
+        var topValues = Self.measureValues(option)
+        for (name, value) in selection.inputs { topValues[name] = (value, "input") }
+        let top = Scope(values: topValues)
+
+        var children: [Scope.Child] = []
+        var lines: [Quote.Line] = []
+        var pickSteps: [Step] = []
+        for entry in picked {
+            var values = Self.measureValues(entry.option)
+            for (name, value) in entry.inputs { values[name] = (value, "input for \(entry.option.name)") }
+            let scope = Scope(values: values, parent: top)
+            let price: Double
+            if let own = entry.option.price {
+                price = own
+            } else if let formula = entry.option.formula {
+                let (value, steps) = try evaluator.evaluate(formula, in: scope)
+                price = value
+                pickSteps.append(Step(label: "\(entry.option.name): \(formula.source)", value: .number(value), steps: steps))
+            } else if let fixed = entry.priced.price {
+                price = fixed
+            } else {
+                throw TariffError.unpriced(entry.option.id)
+            }
+            lines.append(Quote.Line(id: entry.option.id, name: entry.option.name, price: price))
+            values["price"] = (.number(price), "price of \(entry.option.name)")
+            children.append(Scope.Child(option: entry.option, scope: Scope(values: values, parent: top)))
+        }
+
+        var steps: [Step] = []
+        let base: Double
+        var added: [Quote.Line] = []
+        if let formula = option.formula {
+            let (value, inner) = try evaluator.evaluate(formula, in: Scope(values: topValues, children: children))
+            base = value
+            steps += pickSteps
+            steps.append(Step(label: "\(option.name): \(formula.source)", value: .number(value), steps: inner))
+        } else {
+            base = node.price ?? 0
+            if node.price != nil {
+                steps.append(Step(label: option.name, value: .number(base), note: node.source.rawValue))
+            }
+            added = lines
+            steps += pickSteps
+            for line in lines where !pickSteps.contains(where: { $0.label.hasPrefix(line.name + ":") }) {
+                steps.append(Step(label: line.name, value: .number(line.price)))
+            }
+        }
+
+        var total = base + added.map(\.price).reduce(0, +)
+        var applied: [Quote.Applied] = []
+        for id in selection.surcharges {
+            let surcharge = try surcharge(id)
+            let after = surcharge.adjustment.apply(to: total)
+            applied.append(Quote.Applied(surcharge: surcharge, before: total, after: after))
+            total = after
+        }
+        return Quote(
+            option: option,
+            base: base,
+            added: added,
+            picks: lines,
+            surcharges: applied,
+            total: total,
+            steps: steps,
+            excludingTax: tax?.excluding(total),
+            instalments: terms?.count(for: total)
+        )
+    }
+}

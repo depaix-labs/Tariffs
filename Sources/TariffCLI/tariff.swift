@@ -12,6 +12,8 @@ enum TariffCommand: ArgumentCommand {
         SweepCommand.self,
         CheckCommand.self,
         VariantsCommand.self,
+        ExplainCommand.self,
+        FitCommand.self,
     ]
 }
 
@@ -220,5 +222,124 @@ enum VariantsCommand: BoundArgumentCommand {
             let padding = String(repeating: " ", count: width - variant.id.count)
             print(variant.id + padding + "  " + variant.summary + (variant.note.isEmpty ? "" : "   (\(variant.note))"))
         }
+    }
+}
+
+/// `tariff explain menu --option programme --pick a:level=3,k=2 --input zone=near`:
+/// a selection priced, step by step.
+enum ExplainCommand: BoundArgumentCommand {
+    static let name = "explain"
+
+    struct Options: ArgumentGroup, Sendable {
+        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        var path: String
+
+        var file: String? { path.isEmpty ? nil : path }
+
+        @Group("menu")
+        var flags: MenuFlags
+
+        @Opt("option", help: "the option to price, ids or positions joined by / (default: the menu)")
+        var option: String?
+
+        @Opts("pick", help: "a picked child, id or id:name=value,name=value (repeatable)")
+        var picks: [String]
+
+        @Opts("input", help: "an input for the whole selection, name=value (repeatable)")
+        var inputs: [String]
+
+        @Opts("surcharge", help: "a surcharge by id (repeatable, in order)")
+        var surcharges: [String]
+
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        let (menu, notes) = try options.flags.menu(file: options.file)
+        notes.forEach { print($0) }
+        var inputs: [String: Value] = [:]
+        for text in options.inputs {
+            let pair = text.split(separator: "=", maxSplits: 1).map(String.init)
+            guard pair.count == 2 else { throw TariffError.badSetting(text) }
+            inputs[pair[0]] = Value(parsing: pair[1])
+        }
+        let selection = Selection(
+            option: options.option ?? "",
+            picks: try options.picks.map(Pick.init(parsing:)),
+            inputs: inputs,
+            surcharges: options.surcharges
+        )
+        let quote = try menu.quote(selection)
+        let render = Render(menu: menu)
+        print(quote.option.name + (quote.picks.isEmpty ? "" : ": " + quote.picks.map(\.name).joined(separator: ", ")))
+        print("")
+        render.steps(quote.steps).forEach { print($0) }
+        for line in quote.added {
+            print("  + \(line.name)  \(render.money(line.price))")
+        }
+        for applied in quote.surcharges {
+            print("  \(applied.surcharge.name): \(render.money(applied.before)) → \(render.money(applied.after))")
+        }
+        print("")
+        var total = "total \(render.money(quote.total))"
+        if let excluding = quote.excludingTax { total += " (excl. \(render.money(excluding)))" }
+        if let count = quote.instalments { total += ", \(count) × \(render.money(quote.total / Double(count)))" }
+        print(total)
+    }
+}
+
+/// `tariff fit menu --param base --param overlap`: values fitted to the menu's observations.
+enum FitCommand: BoundArgumentCommand {
+    static let name = "fit"
+
+    struct Options: ArgumentGroup, Sendable {
+        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        var path: String
+
+        var file: String? { path.isEmpty ? nil : path }
+
+        @Group("menu")
+        var flags: MenuFlags
+
+        @Opts("param", help: "a value to fit: a parameter, table.key or option.measure (repeatable)")
+        var names: [String]
+
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        let (menu, notes) = try options.flags.menu(file: options.file)
+        notes.forEach { print($0) }
+        let result = try menu.fit(options.names)
+        let render = Render(menu: menu)
+        let width = result.names.map(\.count).max() ?? 0
+        for (index, name) in result.names.enumerated() {
+            let padding = String(repeating: " ", count: width - name.count)
+            print("\(name)\(padding)  \(render.decimal(result.start[index])) → \(render.decimal(result.values[index]))")
+        }
+        print(String(format: "error (rms, unrounded): %.1f → %.1f after %d iterations", result.errorBefore, result.errorAfter, result.iterations))
+        print("")
+        for row in result.residuals {
+            let label = row.observation.note.isEmpty ? row.observation.selection.summary : row.observation.note
+            print("  \(render.money(row.observation.price)) observed, \(render.money(row.fitted)) fitted (\(row.residual >= 0 ? "+" : "")\(render.money(row.residual)))  \(label)")
+        }
+    }
+}
+
+extension Selection {
+    var summary: String {
+        var parts: [String] = []
+        if !option.isEmpty { parts.append(option) }
+        parts += picks.map { pick in
+            pick.inputs.isEmpty ? pick.id : pick.id + ":" + pick.inputs.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.description)" }.joined(separator: ",")
+        }
+        parts += inputs.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.description)" }
+        return parts.joined(separator: " ")
     }
 }

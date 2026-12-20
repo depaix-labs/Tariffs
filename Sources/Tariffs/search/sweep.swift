@@ -78,8 +78,9 @@ extension Menu {
     ) throws -> [Candidate] {
         guard let schedule else { throw TariffError.nothingToSolve }
         let measure = schedule.on ?? unit
-        let ids = options.map(\.id)
-        let quantities = options.map { option in measure.flatMap { option.measure($0) } ?? 0 }
+        let row = try Self.row(of: root, schedule).map { options[$0] }
+        let ids = row.map(\.id)
+        let quantities = row.map { option in measure.flatMap { option.measure($0) } ?? 0 }
         let centre = try schedule.solve(ids: ids, quantities: quantities).schedule
         for range in ranges where !schedule.kind.parameterNames.contains(range.parameter) {
             throw TariffError.unknownParameter(range.parameter, kind: schedule.kind)

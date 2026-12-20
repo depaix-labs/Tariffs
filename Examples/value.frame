@@ -1,0 +1,44 @@
+// A price from what the buyer gets: each picked problem is worth its weight times
+// a severity factor, raised per committed outcome; the most valuable counts in
+// full and each next one less (they share work); clamped, rounded, plus travel.
+//
+// tariff explain Examples/value.frame --option programme --pick separation:level=severe,outcomes=2 --pick pulling:level=noticeable,outcomes=2 --input km=10
+// tariff fit Examples/value.frame --param base --param overlap
+
+let name = "Value-based programme";
+
+let parameters = .{
+    .base = 500,
+    .overlap = 0.5,
+    .perOutcome = 0.06,
+    .floor = 900,
+    .ceiling = 3500,
+};
+
+let tables = [
+    .{ .id = "severity", .values = .{ .mild = 0.8, .noticeable = 1.0, .severe = 1.35, .extreme = 1.75 } },
+    .{ .id = "travel", .steps = [.{ .upTo = 20, .value = 0 }, .{ .upTo = 40, .value = 100 }, .{ .upTo = 60, .value = 200 }, .{ .value = 350 }] },
+];
+
+let options = [
+    .{
+        .id = "programme",
+        .name = "Programme",
+        .choice = .any,
+        .limit = 3,
+        .formula = "round(clamp(base + bundle(price, overlap), floor, ceiling), 50) + lookup(travel, km)",
+        .children = [
+            .{ .id = "separation", .name = "Separation", .measures = .{ .weight = 1000 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)" },
+            .{ .id = "pulling", .name = "Pulling", .measures = .{ .weight = 550 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)" },
+            .{ .id = "reactivity", .name = "Reactivity", .measures = .{ .weight = 900 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)" },
+        ],
+    },
+    .{ .id = "sessions", .name = "Sessions", .measures = .{ .sessions = 8 }, .formula = "blocks(sessions, 3, 300, 4, 250, 200)" },
+];
+
+let observations = [
+    .{ .note = "two problems", .option = "programme", .picks = [.{ .id = "separation", .inputs = .{ .level = "severe", .outcomes = 2 } }, .{ .id = "pulling", .inputs = .{ .level = "noticeable", .outcomes = 2 } }], .inputs = .{ .km = 10 }, .price = 2300 },
+    .{ .note = "one light problem", .option = "programme", .picks = [.{ .id = "pulling", .inputs = .{ .level = "noticeable", .outcomes = 0 } }], .inputs = .{ .km = 10 }, .price = 1050 },
+    .{ .note = "one severe problem", .option = "programme", .picks = [.{ .id = "reactivity", .inputs = .{ .level = "severe", .outcomes = 1 } }], .inputs = .{ .km = 10 }, .price = 1800 },
+    .{ .note = "two mild problems", .option = "programme", .picks = [.{ .id = "separation", .inputs = .{ .level = "mild", .outcomes = 0 } }, .{ .id = "reactivity", .inputs = .{ .level = "noticeable", .outcomes = 0 } }], .inputs = .{ .km = 10 }, .price = 1750 },
+];

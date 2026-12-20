@@ -17,6 +17,29 @@ Price menus of any shape, and the `tariff` CLI to work them out.
 - **Analysis**: unit price, against the entry rate, upgrade, relative step, marginal rate of the extra units, marginal ratio, top discount, spread.
 - **Checks**: prices rise with size, unit prices don't rise, no combination of other options gives as many units for less, uneven steps, endings.
 - **Sweep**: every combination of parameter ranges on a grid through the menu's own values, filtered by ending and validity.
+- **Formulas**: an option's price as an equation over its measures, the buyer's inputs, the menu's `parameters` and `tables`, and the picked children. Every quote returns its steps, so a price explains itself.
+- **Fit**: parameters, table entries or measures fitted to past prices (`observations`) by least squares, with rounding switched off while fitting.
+
+## Formulas
+
+```
+round(clamp(base + bundle(price, overlap), floor, ceiling), 50) + lookup(travel, km)
+weight * lookup(severity, level) * (1 + perOutcome * outcomes)
+blocks(sessions, 3, 300, 4, 250, 200)
+```
+
+- Numbers (`1_000`), `'text'`, names, `+ - * / ^`, `< <= > >= == !=`, `&& || !`, parentheses.
+- A name is, in order: an input of the pick, a measure of the option, an input of the selection, a parameter of the menu. Inside an aggregate, `price` is the picked option's price. Parameters give defaults that inputs override.
+- Functions:
+  - `min`, `max`, `clamp(x, lo, hi)`, `abs`, `sqrt`, `log`, `exp`, `pow`;
+  - `round`/`floor`/`ceil(x, unit)`, `ending(x, 90)`, `if(c, a, b)`;
+  - `lookup(table, key)`: a table by key, or by `steps` for a number;
+  - `blocks(q, size₁, rate₁, …, rate)`;
+  - over the picks: `sum(expr)`, `bundle(expr, d)` (sorted high to low, the j-th weighed d^(j−1)), `highest`, `lowest`, `count()`, `picked(id)`.
+- An option with a formula prices its picks through it. An option without one adds its picks to its own price.
+- A schedule prices the leaf children of its option. Name others (a package holding add-ons) in `rows`.
+
+See [Examples/value.frame](Examples/value.frame).
 
 Menus are `Codable`: a frame file (bindings are the menu's fields) or JSON. See [Examples/ladder.frame](Examples/ladder.frame).
 
@@ -31,6 +54,8 @@ tariff show --units 3,5,7 --set start=990 --set step=500 --vat 21 --instalments 
 tariff sweep Examples/ladder.frame --range start=890..1190/50 --range step=350..650/50 --ending 90 --sort ratio
 tariff check Examples/ladder.frame --ending 90
 tariff variants Examples/ladder.frame
+tariff explain Examples/value.frame --option programme --pick separation:level=severe,outcomes=2 --pick pulling:level=noticeable,outcomes=2 --input km=10
+tariff fit Examples/value.frame --param base --param overlap
 ```
 
 Flags change the menu after its variant: `--set` a parameter, `--pin` (replaces the menu's pins), `--keep` a parameter from the pins, `--round` a solved parameter, `--kind`, `--units`, `--names`, `--measure`, `--vat`, `--instalments`.

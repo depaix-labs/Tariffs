@@ -19,6 +19,11 @@ public struct Option: Codable, Sendable, Equatable {
     public var choice: Choice
     /// Prices the children that have no price of their own, in order.
     public var schedule: Schedule?
+    /// The option's price as an equation over its measures, the buyer's
+    /// inputs, the menu's parameters and tables, and the picked children.
+    public var formula: Formula?
+    /// At most this many children picked (`choice: any`).
+    public var limit: Int?
 
     public init(
         id: String,
@@ -28,7 +33,9 @@ public struct Option: Codable, Sendable, Equatable {
         data: [String: String] = [:],
         children: [Option] = [],
         choice: Choice = .one,
-        schedule: Schedule? = nil
+        schedule: Schedule? = nil,
+        formula: Formula? = nil,
+        limit: Int? = nil
     ) {
         self.id = id
         self.name = name ?? id
@@ -38,10 +45,12 @@ public struct Option: Codable, Sendable, Equatable {
         self.children = children
         self.choice = choice
         self.schedule = schedule
+        self.formula = formula
+        self.limit = limit
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, price, measures, data, children, choice, schedule
+        case id, name, price, measures, data, children, choice, schedule, formula, limit
     }
 
     public init(
@@ -57,7 +66,9 @@ public struct Option: Codable, Sendable, Equatable {
             data: try container.decodeIfPresent([String: String].self, forKey: .data) ?? [:],
             children: try container.decodeIfPresent([Option].self, forKey: .children) ?? [],
             choice: try container.decodeIfPresent(Choice.self, forKey: .choice) ?? .one,
-            schedule: try container.decodeIfPresent(Schedule.self, forKey: .schedule)
+            schedule: try container.decodeIfPresent(Schedule.self, forKey: .schedule),
+            formula: try container.decodeIfPresent(Formula.self, forKey: .formula),
+            limit: try container.decodeIfPresent(Int.self, forKey: .limit)
         )
     }
 
@@ -86,6 +97,32 @@ public struct Option: Codable, Sendable, Equatable {
     ) -> Option? {
         guard let first = path.first else { return self }
         return child(first)?.option.descendant(Array(path.dropFirst()))
+    }
+
+    /// The first option with this id, this one included, depth first.
+    public func find(
+        _ id: String
+    ) -> Option? {
+        if self.id == id { return self }
+        for child in children {
+            if let found = child.find(id) { return found }
+        }
+        return nil
+    }
+
+    /// Changes the first option with this id; false when there is none.
+    mutating func update(
+        _ id: String,
+        _ change: (inout Option) -> Void
+    ) -> Bool {
+        if self.id == id {
+            change(&self)
+            return true
+        }
+        for index in children.indices where children[index].update(id, change) {
+            return true
+        }
+        return false
     }
 }
 

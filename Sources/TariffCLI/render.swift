@@ -138,7 +138,8 @@ struct Render {
         var lines: [String] = []
         for child in priced.children {
             let indent = String(repeating: "  ", count: depth + 1)
-            let price = child.price.map(money) ?? "(\(child.option.choice.rawValue) of \(child.children.count))"
+            let price = child.price.map(money)
+                ?? (child.source == .formula ? "= \(child.option.formula?.source ?? "")" : "(\(child.option.choice.rawValue) of \(child.children.count)\(child.option.limit.map { ", up to \($0)" } ?? ""))")
             lines.append(indent + child.name + "  " + price + (child.source == .bundle ? "  bundle" : ""))
             lines += tree(child, depth: depth + 1)
         }
@@ -152,5 +153,29 @@ struct Render {
             let mark = diagnostic.severity == .failure ? "✗" : "·"
             return "  \(mark) \(diagnostic.check.rawValue): \(diagnostic.message)"
         }
+    }
+
+    func decimal(
+        _ value: Double
+    ) -> String {
+        Swift.abs(value) >= 100 ? String(format: "%.1f", value) : String(format: "%.4g", value)
+    }
+
+    /// The steps as an indented tree: label, value, and where it came from.
+    func steps(
+        _ steps: [Step],
+        depth: Int = 1
+    ) -> [String] {
+        var lines: [String] = []
+        for step in steps {
+            let value: String = switch step.value {
+            case .number(let number): Swift.abs(number) >= 50 ? money(number) : decimal(number)
+            case .text(let text): text
+            }
+            let indent = String(repeating: "  ", count: depth)
+            lines.append(indent + step.label + " = " + value + (step.note.map { "   (\($0))" } ?? ""))
+            lines += self.steps(step.steps, depth: depth + 1)
+        }
+        return lines
     }
 }

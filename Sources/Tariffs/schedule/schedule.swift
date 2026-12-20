@@ -32,6 +32,10 @@ public struct Schedule: Codable, Sendable, Equatable {
     /// What a solved parameter is rounded to, by name (`step: 10`). The
     /// remaining parameters are solved again around the rounded one.
     public var round: [String: Double]
+    /// The children it prices, by id, in order; empty: every child without
+    /// children or a formula of its own (groups and bundles beside them are
+    /// priced by their insides). Name a package that holds add-ons here.
+    public var rows: [String]
 
     public init(
         kind: Kind,
@@ -39,7 +43,8 @@ public struct Schedule: Codable, Sendable, Equatable {
         on: String? = nil,
         pins: [Pin] = [],
         keep: [String] = [],
-        round: [String: Double] = [:]
+        round: [String: Double] = [:],
+        rows: [String] = []
     ) {
         self.kind = kind
         self.parameters = parameters
@@ -47,10 +52,11 @@ public struct Schedule: Codable, Sendable, Equatable {
         self.pins = pins
         self.keep = keep
         self.round = round
+        self.rows = rows
     }
 
     private enum CodingKeys: String, CodingKey {
-        case kind, parameters, on, pins, keep, round
+        case kind, parameters, on, pins, keep, round, rows
     }
 
     public init(
@@ -63,7 +69,8 @@ public struct Schedule: Codable, Sendable, Equatable {
             on: try container.decodeIfPresent(String.self, forKey: .on),
             pins: try container.decodeIfPresent([Pin].self, forKey: .pins) ?? [],
             keep: try container.decodeIfPresent([String].self, forKey: .keep) ?? [],
-            round: try container.decodeIfPresent([String: Double].self, forKey: .round) ?? [:]
+            round: try container.decodeIfPresent([String: Double].self, forKey: .round) ?? [:],
+            rows: try container.decodeIfPresent([String].self, forKey: .rows) ?? []
         )
         for name in parameters.keys where !kind.parameterNames.contains(name) {
             throw TariffError.unknownParameter(name, kind: kind)
