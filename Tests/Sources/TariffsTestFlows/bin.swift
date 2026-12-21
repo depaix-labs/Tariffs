@@ -35,6 +35,7 @@ enum TariffsFlowSuite: TestFlowRegistry {
         leversFlow,
         demandFlow,
         valueFlow,
+        marketFlow,
     ]
 }
 

@@ -39,6 +39,8 @@ public struct Menu: Codable, Sendable, Equatable {
     public var value: Formula?
     /// The share of value prices should capture (`valueCapture` check).
     public var capture: ValueBand?
+    /// How the top options share their buyers (cannibalisation).
+    public var market: Market?
 
     public init(
         name: String,
@@ -61,7 +63,8 @@ public struct Menu: Codable, Sendable, Equatable {
         meters: [String: Double] = [:],
         thresholds: Thresholds? = nil,
         value: Formula? = nil,
-        capture: ValueBand? = nil
+        capture: ValueBand? = nil,
+        market: Market? = nil
     ) {
         self.name = name
         self.unit = unit
@@ -84,11 +87,12 @@ public struct Menu: Codable, Sendable, Equatable {
         self.thresholds = thresholds
         self.value = value
         self.capture = capture
+        self.market = market
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
-        case parameters, tables, observations, costs, plans, profiles, meters, thresholds, value, capture
+        case parameters, tables, observations, costs, plans, profiles, meters, thresholds, value, capture, market
     }
 
     public init(
@@ -116,7 +120,8 @@ public struct Menu: Codable, Sendable, Equatable {
             meters: try container.decodeIfPresent([String: Double].self, forKey: .meters) ?? [:],
             thresholds: try container.decodeIfPresent(Thresholds.self, forKey: .thresholds),
             value: try container.decodeIfPresent(Formula.self, forKey: .value),
-            capture: try container.decodeIfPresent(ValueBand.self, forKey: .capture)
+            capture: try container.decodeIfPresent(ValueBand.self, forKey: .capture),
+            market: try container.decodeIfPresent(Market.self, forKey: .market)
         )
     }
 

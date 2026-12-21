@@ -131,8 +131,16 @@ extension Menu {
         return walk(root, [])
     }
 
-    /// The year's profit of the options with a demand, at their menu prices.
+    /// The year's profit of the options with a demand, at their menu prices;
+    /// with a market, of the market's options together (buyers move between them).
     public func demandProfit() throws -> Double? {
+        if market != nil {
+            let fitted = try fittedMarket().market
+            let rows = try marketOptions(fitted)
+            var prices: [String: Double] = [:]
+            for row in rows { prices[row.id] = row.price ?? 0 }
+            return try marketProfit(fitted, rows: rows, prices: prices).total
+        }
         let paths = demandPaths
         guard !paths.isEmpty else { return nil }
         let tree = try priced()

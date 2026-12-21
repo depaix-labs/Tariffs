@@ -1,0 +1,37 @@
+// Cannibalisation: the three packages share their buyers. Raise Medium and some of
+// its buyers take Small or Large, some take nothing. A choice (multinomial logit)
+// model, fitted to estimates of whole-menu scenarios. The numbers are made up.
+//
+// tariff market Examples/market.frame
+// tariff market Examples/market.frame --price medium=1690
+// tariff sweep Examples/market.frame --range start=790..1290/50 --range step=300..800/50 --sort profit
+
+let name = "Market example";
+let unit = "sessions";
+
+let options = [
+    .{ .id = "small", .name = "Small", .measures = .{ .sessions = 3 } },
+    .{ .id = "medium", .name = "Medium", .measures = .{ .sessions = 5 } },
+    .{ .id = "large", .name = "Large", .measures = .{ .sessions = 7 } },
+];
+
+let schedule = .{ .kind = .arithmetic, .parameters = .{ .start = 990, .step = 500 } };
+let rounding = .{ .ending = 90 };
+let tax = .{ .rate = 21 };
+
+let parameters = .{ .hourRate = 45, .hoursPerSession = 2, .paymentFee = 0.015 };
+let costs = .{ .formula = "hourRate * hoursPerSession * sessions + paymentFee * price" };
+
+// 300 buyers a year consider the menu; the estimates say how many take each package
+// at four sets of prices. Appeal values are start values for the fit.
+let market = .{
+    .kind = .choice,
+    .size = 300,
+    .appeal = .{ .small = 1, .medium = 1, .large = 1 },
+    .scenarios = [
+        .{ .prices = .{ .small = 990, .medium = 1490, .large = 1990 }, .volumes = .{ .small = 68.4, .medium = 41.5, .large = 11.3 } },
+        .{ .prices = .{ .small = 890, .medium = 1490, .large = 1990 }, .volumes = .{ .small = 91.8, .medium = 37.3, .large = 10.2 } },
+        .{ .prices = .{ .small = 990, .medium = 1690, .large = 1990 }, .volumes = .{ .small = 74.1, .medium = 20.2, .large = 12.2 } },
+        .{ .prices = .{ .small = 990, .medium = 1490, .large = 2290 }, .volumes = .{ .small = 70.3, .medium = 42.6, .large = 3.5 } },
+    ],
+};

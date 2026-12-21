@@ -83,7 +83,16 @@ Give `points` (estimates: at this price, this volume a year) and the curve is fi
 - now, the profit-maximising price, and the best price the menu's rounding allows, each with volume, margin per sale (price excluding VAT minus the cost formula at that price), profit and elasticity;
 - the gain against now, and a profit curve around the best.
 
-By default the search stays within the estimates (10% beyond either end), because a fitted curve says little outside them. `--range` widens it, and a best price at the edge is flagged. Without costs it maximises revenue. The sweep adds a profit column with `--sort profit`, which optimises a whole ladder. Options are treated as independent: buyers moving between packages (cannibalisation) is not modelled. See [Examples/demand.frame](Examples/demand.frame).
+By default the search stays within the estimates (10% beyond either end), because a fitted curve says little outside them. `--range` widens it, and a best price at the edge is flagged. Without costs it maximises revenue. The sweep adds a profit column with `--sort profit`, which optimises a whole ladder. Options are treated as independent here; a menu `market` links them (below). See [Examples/demand.frame](Examples/demand.frame).
+
+## Cannibalisation
+
+`tariff demand` treats options as independent. A menu's `market` links them: a price change on one moves buyers to the others or to buying nothing.
+
+- `kind = .choice`: a multinomial logit. Of `size` buyers a year, the share taking option i is e^(appeal_i − sensitivity·p_i) / (1 + Σ e^(…)), and the rest buy nothing. `scenarios` (prices of every option, and the volumes at them) fit `appeal` and `sensitivity`, and `size` too when it is left out.
+- `kind = .crossElasticity`: each option's own `demand`, times (p_j / reference_j)^ε_ij for the other options (`cross`; ε > 0 for substitutes).
+
+`tariff market` shows volumes and shares now (or `--price` what-ifs), each option's elasticity, and where the buyers a 1% rise loses go: to which option, and to nothing. Its best prices come two ways. "Each alone" sets every price for its own option's profit, as if the others didn't react. "Together" maximises the total. It also shows the best rounded combination and what ignoring the cannibalisation costs. With a market, the sweep's profit column uses it. See [Examples/market.frame](Examples/market.frame).
 
 ## Value capture
 
@@ -114,6 +123,8 @@ tariff explain Examples/ladder.frame --pick medium
 tariff plans Examples/membership.frame
 tariff levers Examples/membership.frame
 tariff demand Examples/demand.frame
+tariff market Examples/market.frame
+tariff market Examples/market.frame --price medium=1690
 tariff sweep Examples/demand.frame --range start=790..1290/50 --range step=300..700/50 --sort profit
 tariff explain Examples/membership.frame --pick verder --plan card25
 ```

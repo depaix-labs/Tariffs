@@ -477,3 +477,81 @@ let valueFlow = TestFlow(
     try Expect.equal(try ladder().quote(Selection(picks: [Pick(id: "small")])).captured, nil, "no value formula, no value")
     return [.field("worked example capture", "\(worked.captured?.share ?? 0)")]
 }
+
+let marketFlow = TestFlow(
+    "tariffs.market",
+    title: "cannibalisation: choice shares, diversion, fitting to scenarios, equal markups at the joint optimum, cross elasticities",
+    tags: ["tariffs", "market"]
+) {
+    let truth = Market(kind: .choice, size: 300, sensitivity: 0.004, appeal: ["small": 3.0, "medium": 4.5, "large": 5.2])
+    var menu = ladder()
+    menu.costs = Costs(formula: try Formula("100 * sessions"))
+    menu.market = truth
+
+    // Shares: e^(a − βp) / (1 + Σ).
+    let state = try menu.marketState(truth, prices: [:])
+    let e = [3.0 - 0.004 * 990, 4.5 - 0.004 * 1490, 5.2 - 0.004 * 1990].map { exp($0) }
+    let denominator = 1 + e.reduce(0, +)
+    try near(state.volumes["small"], 300 * e[0] / denominator, "small's volume", within: 1e-9)
+    try near(state.total + (state.none ?? 0), 300, "every buyer takes one option or nothing", within: 1e-9)
+    try near(try menu.marketState(truth, prices: ["medium": 1690]).volumes["small"].map { $0 > state.volumes["small"]! ? 1 : 0 }, 1, "raising Medium sends buyers to Small")
+
+    let report = try menu.marketReport()
+    for row in report.now {
+        try near(row.diversion.values.reduce(0, +) + (row.divertedToNone ?? 0), 1, "\(row.id)'s lost buyers all go somewhere", within: 1e-3)
+    }
+    // MNL with unit costs c: at the joint optimum every markup is 1 / (β · s₀).
+    let markups = ["small": 300.0, "medium": 500, "large": 700].map { (report.together[$0.key] ?? 0) - $0.value }
+    try near(markups.max()! - markups.min()!, 0, "equal markups", within: 0.5)
+    let atOptimum = try menu.marketState(truth, prices: report.together)
+    try near(markups[0], 1 / (0.004 * (atOptimum.none ?? 0) / 300), "markup 1 / (β·s₀)", within: 0.5)
+    try Expect.true(report.togetherProfit >= report.aloneProfit, "together beats each alone")
+    try Expect.true(report.togetherProfit >= report.nowProfit, "together beats now")
+
+    // Fitting appeal and sensitivity back from scenarios.
+    let scenarioPrices: [[String: Double]] = [
+        ["small": 990, "medium": 1490, "large": 1990],
+        ["small": 890, "medium": 1490, "large": 1990],
+        ["small": 990, "medium": 1690, "large": 1990],
+        ["small": 990, "medium": 1490, "large": 2290],
+    ]
+    var fitting = menu
+    fitting.market = Market(
+        kind: .choice,
+        size: 300,
+        appeal: ["small": 1, "medium": 1, "large": 1],
+        scenarios: try scenarioPrices.map { prices in Market.Scenario(prices: prices, volumes: try menu.marketState(truth, prices: prices).volumes) }
+    )
+    let fitted = try fitting.fittedMarket()
+    try near(fitted.market.sensitivity, 0.004, "sensitivity recovered", within: 1e-7)
+    try near(fitted.market.appeal["medium"], 4.5, "appeal recovered", within: 1e-4)
+    try near(fitted.error, 0, "exact scenarios", within: 1e-4)
+    try Expect.true(try fitting.demandProfit() != nil, "the sweep's profit uses the market")
+
+    // Cross elasticity: Small's own curve, raised when Medium costs more.
+    var cross = ladder()
+    cross.options[0].demand = Demand(kind: .linear, parameters: ["a": 100, "b": 0.05])
+    cross.options[1].demand = Demand(kind: .linear, parameters: ["a": 80, "b": 0.03])
+    let crossMarket = Market(kind: .crossElasticity, cross: ["small": ["medium": 0.8]])
+    let base = try cross.marketState(crossMarket, prices: [:])
+    try near(base.volumes["small"], 100 - 0.05 * 990, "at the reference prices, the own curve", within: 1e-9)
+    let shifted = try cross.marketState(crossMarket, prices: ["medium": 1490 * 1.1])
+    try near(shifted.volumes["small"], (100 - 0.05 * 990) * pow(1.1, 0.8), "×(1.1)^0.8", within: 1e-9)
+
+    try Expect.throwsError("a market option the menu lacks") {
+        var broken = menu
+        broken.market = Market(kind: .choice, size: 10, sensitivity: 0.01, appeal: ["small": 1, "huge": 1])
+        _ = try broken.marketReport()
+    }
+    try Expect.throwsError("a choice market without size or sensitivity") {
+        var broken = menu
+        broken.market = Market(kind: .choice, appeal: ["small": 1, "medium": 1])
+        _ = try broken.marketReport()
+    }
+
+    let url = packageRoot.appendingPathComponent("Examples/market.frame")
+    let file = try Frame.decode(Menu.self, from: try TextFileReader(url).read().text, filePath: url.path)
+    let example = try file.fittedMarket()
+    try near(example.market.appeal["large"], 5.2, "the example's scenarios fit their model", within: 0.01)
+    return [.field("together vs alone", "\(report.togetherProfit.rounded()) vs \(report.aloneProfit.rounded())")]
+}

@@ -17,6 +17,7 @@ enum TariffCommand: ArgumentCommand {
         PlansCommand.self,
         LeversCommand.self,
         DemandCommand.self,
+        MarketCommand.self,
         MenusCommand.self,
     ]
 }
@@ -631,5 +632,97 @@ enum DemandCommand: BoundArgumentCommand {
                 print("  \(render.money(point.price).padding(toLength: 8, withPad: " ", startingAt: 0)) \(bar)")
             }
         }
+    }
+}
+
+/// `tariff market menu`: how the options share their buyers, where buyers go
+/// when a price rises, and the prices that maximise profit together.
+enum MarketCommand: BoundArgumentCommand {
+    static let name = "market"
+
+    struct Options: ArgumentGroup, Sendable {
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
+        var path: String
+
+        var file: String? { path.isEmpty ? nil : path }
+
+        @Group("menu")
+        var flags: MenuFlags
+
+        @Opts("price", help: "a what-if price, option=value (repeatable): the market read there")
+        var prices: [String]
+
+        @Opt("spread", default: 0.5, help: "search each price within this share of its current value")
+        var spread: Double
+
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        let (menu, notes) = try options.flags.menu(file: options.file)
+        notes.forEach { print($0) }
+        guard menu.market != nil else { throw TariffError.demand("the menu has no market") }
+        var given: [String: Double] = [:]
+        for text in options.prices {
+            let (id, value) = try MenuFlags.assignment(text)
+            given[id] = value
+        }
+        let report = try menu.marketReport(prices: given, spread: options.spread)
+        let render = Render(menu: menu)
+        let market = report.market
+        let names = Dictionary(uniqueKeysWithValues: report.now.map { ($0.id, $0.name) })
+
+        switch market.kind {
+        case .choice:
+            let appeal = report.ids.map { "\(names[$0] ?? $0) \(String(format: "%.2f", market.appeal[$0] ?? 0))" }.joined(separator: ", ")
+            print("choice: \(render.number((market.size ?? 0).rounded())) buyers a year, sensitivity \(String(format: "%.5f", market.sensitivity ?? 0)) per €, appeal \(appeal)"
+                + (report.fitError.map { ", fitted to \(market.scenarios.count) scenarios, error \(render.decimal($0)) a year" } ?? ""))
+        case .crossElasticity:
+            print("cross-elasticity: each option's own demand × (other price / reference)^ε")
+        }
+        print("")
+        let buyers = market.kind == .choice ? (market.size ?? 0) : report.now.map(\.point.volume).reduce(0, +)
+        var rows: [[String]] = [[given.isEmpty ? "now" : "at these prices", "price", "a year", "share", "margin each", report.costed ? "profit" : "revenue excl.", "elasticity"]]
+        for row in report.now {
+            rows.append([
+                row.name,
+                render.money(row.point.price),
+                render.decimal((row.point.volume * 10).rounded() / 10),
+                buyers > 0 ? render.percent(row.point.volume / buyers) : "",
+                render.money(row.point.unitMargin),
+                render.money(row.point.profit),
+                row.ownElasticity.map { String(format: "%.2f", $0) } ?? "",
+            ])
+        }
+        if let none = report.none {
+            rows.append(["nothing", "", render.decimal((none * 10).rounded() / 10), buyers > 0 ? render.percent(none / buyers) : "", "", "", ""])
+        }
+        render.grid(rows).forEach { print("  " + $0) }
+        print("")
+        for row in report.now {
+            var parts = row.diversion.sorted { $0.value > $1.value }.map { "\(render.percent($0.value)) to \(names[$0.key] ?? $0.key)" }
+            if let none = row.divertedToNone { parts.append("\(render.percent(none)) to nothing") }
+            print("  \(row.name) +1%: of the buyers it loses, " + parts.joined(separator: ", "))
+        }
+        print("")
+        var table: [[String]] = [["best prices", "now", "each alone", "together"] + (report.rounded != nil ? ["rounded"] : [])]
+        for id in report.ids {
+            let now = report.now.first { $0.id == id }?.point.price ?? 0
+            table.append([names[id] ?? id, render.money(now), render.money(report.alone[id] ?? 0), render.money(report.together[id] ?? 0)]
+                + (report.rounded.map { [render.money($0[id] ?? 0)] } ?? []))
+        }
+        table.append(["profit a year", render.money(report.nowProfit), render.money(report.aloneProfit), render.money(report.togetherProfit)]
+            + (report.roundedProfit.map { [render.money($0)] } ?? []))
+        render.grid(table).forEach { print("  " + $0) }
+        print("")
+        print("  each alone: every price set for its own option's profit, as if the others didn't react; together: for the total.")
+        let lost = report.togetherProfit - report.aloneProfit
+        if lost > 0.5 {
+            print("  pricing each alone and ignoring the cannibalisation costs \(render.money(lost)) a year against pricing them together.")
+        }
+        if !report.costed { print("  (the menu has no costs: these maximise revenue excluding VAT)") }
     }
 }
