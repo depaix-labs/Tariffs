@@ -1,0 +1,49 @@
+// Memberships the BahnCard way: a fee buys a discount, access and an allowance.
+// The numbers are placeholders.
+//
+// tariff plans Examples/membership.frame
+// tariff explain Examples/membership.frame --pick verder --plan card25
+// tariff check Examples/membership.frame
+
+let name = "Training and membership";
+let unit = "sessions";
+
+let options = [
+    .{ .id = "evaluation", .name = "Evaluation", .price = 150, .tags = ["sessions"] },
+    .{ .id = "session", .name = "Single session", .price = 350, .tags = ["sessions"], .measures = .{ .sessions = 1 } },
+    .{ .id = "start", .name = "Start", .tags = ["sessions"], .measures = .{ .sessions = 3 } },
+    .{ .id = "verder", .name = "Verder", .tags = ["sessions"], .measures = .{ .sessions = 5 } },
+    .{ .id = "grondig", .name = "Grondig", .tags = ["sessions"], .measures = .{ .sessions = 7 } },
+];
+
+// The schedule prices the three packages; the evaluation and the single session have their own price.
+let schedule = .{ .kind = .arithmetic, .parameters = .{ .start = 990, .step = 500 }, .rows = ["start", "verder", "grondig"] };
+
+let plans = [
+    .{
+        .id = "monthly", .name = "Monthly", .fee = 12, .period = .month,
+        .discount = 5, .on = ["sessions"],
+        .grants = .{ .access = "members" },
+        .allowances = .{ .harness = .{ .included = 40 } },
+        .note = "for the content and the harness; the session discount is a small extra",
+    },
+    .{
+        .id = "card25", .name = "Card 25", .fee = 190, .period = .year,
+        .discount = 25, .on = ["sessions"],
+        .grants = .{ .access = "members" },
+        .allowances = .{ .harness = .{ .included = 720, .overage = 0.05 } },
+    },
+    .{
+        .id = "card50", .name = "Card 50", .fee = 590, .period = .year,
+        .discount = 50, .on = ["sessions"],
+        .grants = .{ .access = "members-plus" },
+        .allowances = .{ .harness = .{ .included = 1200, .overage = 0.04 } },
+    },
+];
+
+let profiles = [
+    .{ .id = "reader", .name = "Reader", .usage = .{ .harness = 300 }, .expects = "monthly" },
+    .{ .id = "evaluation", .name = "Evaluation only", .purchases = [.{ .picks = [.{ .id = "evaluation" }] }], .expects = "none" },
+    .{ .id = "programme", .name = "One programme", .purchases = [.{ .picks = [.{ .id = "verder" }] }], .usage = .{ .harness = 100 }, .expects = "card25" },
+    .{ .id = "heavy", .name = "Two big programmes", .purchases = [.{ .picks = [.{ .id = "grondig" }], .perYear = 2 }], .usage = .{ .harness = 1000 }, .expects = "card50" },
+];

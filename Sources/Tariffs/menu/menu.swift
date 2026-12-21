@@ -26,6 +26,13 @@ public struct Menu: Codable, Sendable, Equatable {
     public var observations: [Observation]
     /// What options cost to deliver: margins, contribution per hour, a margin floor.
     public var costs: Costs?
+    /// Memberships: a fee for a discount, access and allowances.
+    public var plans: [Plan]
+    /// Kinds of buyer, to compare the plans against.
+    public var profiles: [Profile]
+    /// Metered use without a plan, price per unit by meter; a meter left out
+    /// is for members only.
+    public var meters: [String: Double]
 
     public init(
         name: String,
@@ -42,7 +49,10 @@ public struct Menu: Codable, Sendable, Equatable {
         parameters: [String: Double] = [:],
         tables: [Table] = [],
         observations: [Observation] = [],
-        costs: Costs? = nil
+        costs: Costs? = nil,
+        plans: [Plan] = [],
+        profiles: [Profile] = [],
+        meters: [String: Double] = [:]
     ) {
         self.name = name
         self.unit = unit
@@ -59,11 +69,14 @@ public struct Menu: Codable, Sendable, Equatable {
         self.tables = tables
         self.observations = observations
         self.costs = costs
+        self.plans = plans
+        self.profiles = profiles
+        self.meters = meters
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
-        case parameters, tables, observations, costs
+        case parameters, tables, observations, costs, plans, profiles, meters
     }
 
     public init(
@@ -85,7 +98,10 @@ public struct Menu: Codable, Sendable, Equatable {
             parameters: try container.decodeIfPresent([String: Double].self, forKey: .parameters) ?? [:],
             tables: try container.decodeIfPresent([Table].self, forKey: .tables) ?? [],
             observations: try container.decodeIfPresent([Observation].self, forKey: .observations) ?? [],
-            costs: try container.decodeIfPresent(Costs.self, forKey: .costs)
+            costs: try container.decodeIfPresent(Costs.self, forKey: .costs),
+            plans: try container.decodeIfPresent([Plan].self, forKey: .plans) ?? [],
+            profiles: try container.decodeIfPresent([Profile].self, forKey: .profiles) ?? [],
+            meters: try container.decodeIfPresent([String: Double].self, forKey: .meters) ?? [:]
         )
     }
 
@@ -101,6 +117,15 @@ public struct Menu: Codable, Sendable, Equatable {
             throw TariffError.unknownVariant(id)
         }
         return variant
+    }
+
+    public func plan(
+        _ id: String
+    ) throws -> Plan {
+        guard let plan = plans.first(where: { $0.id.lowercased() == id.lowercased() }) else {
+            throw TariffError.unknownPlan(id)
+        }
+        return plan
     }
 
     public func surcharge(

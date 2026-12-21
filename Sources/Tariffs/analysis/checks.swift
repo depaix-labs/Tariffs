@@ -13,6 +13,8 @@ public enum Check: String, Sendable, Codable, CaseIterable {
     case ending
     /// Every price leaves the menu's target margin after costs.
     case marginFloor
+    /// Every profile finds the plan it expects the cheapest.
+    case selfSelection
 }
 
 public struct Diagnostic: Sendable, Equatable, CustomStringConvertible {
@@ -40,6 +42,17 @@ extension Menu {
     ) throws -> [Diagnostic] {
         var diagnostics: [Diagnostic] = []
         try walk(try priced(), measure: schedule?.on ?? unit, checks: checks, ending: ending, into: &diagnostics)
+        if checks.contains(.selfSelection), !plans.isEmpty, profiles.contains(where: { $0.expects != nil }) {
+            for row in try compare().rows where row.selfSelects == false {
+                let cheapest = row.cheapest.map { "\($0.plan?.name ?? "no plan") at \($0.total.rounded().plain) a year" } ?? "nothing that allows their use"
+                diagnostics.append(Diagnostic(
+                    severity: .failure,
+                    check: .selfSelection,
+                    path: [row.profile.id],
+                    message: "\(row.profile.name) expects \(row.profile.expects ?? "") but the cheapest is \(cheapest)"
+                ))
+            }
+        }
         return diagnostics
     }
 

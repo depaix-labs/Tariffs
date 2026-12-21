@@ -55,6 +55,12 @@ Cost and hours are formulas over the same names as prices, plus `price` and `pri
 
 Menus are `Codable`: a frame file (bindings are the menu's fields) or JSON. See [Examples/ladder.frame](Examples/ladder.frame).
 
+## Plans
+
+Memberships the BahnCard way: a fee per month, quarter or year buys a discount (on everything, or on options by id or `tags`), `grants` (access levels) and `allowances` for metered use (an included amount per period, then an overage price or a hard cap). A menu's `meters` price metered use without a plan; a meter left out is for members only.
+
+`profiles` are kinds of buyer: what they buy and use in a year, and the plan they should find cheapest. `tariff plans` shows each plan's fee per year, its break-even spend, where a deeper discount overtakes a lighter one, and every profile's yearly cost under every plan. The `selfSelection` check fails when a profile would choose another plan than the one meant for it. A quote with `--plan` applies the discount after surcharges. See [Examples/membership.frame](Examples/membership.frame).
+
 ## tariff
 
 ```
@@ -70,6 +76,8 @@ tariff explain Examples/value.frame --option programme --pick separation:level=s
 tariff fit Examples/value.frame --param base --param overlap
 tariff show Examples/ladder.frame --set km=40
 tariff explain Examples/ladder.frame --pick medium
+tariff plans Examples/membership.frame
+tariff explain Examples/membership.frame --pick verder --plan card25
 ```
 
 Flags change the menu after its variant: `--set` a parameter, `--pin` (replaces the menu's pins), `--keep` a parameter from the pins, `--round` a solved parameter, `--kind`, `--units`, `--names`, `--measure`, `--vat`, `--instalments`.

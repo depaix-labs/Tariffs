@@ -24,6 +24,8 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
     case picks(String, String)
     case noObservations
     case fitFailed(String)
+    case unknownPlan(String)
+    case badPlan(String, String)
 
     public var description: String {
         switch self {
@@ -75,6 +77,10 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
             "the menu has no observations to fit"
         case .fitFailed(let message):
             "fit failed: \(message)"
+        case .unknownPlan(let id):
+            "no plan \(id)"
+        case .badPlan(let id, let message):
+            "plan \(id): \(message)"
         }
     }
 }

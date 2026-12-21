@@ -24,6 +24,8 @@ public struct Option: Codable, Sendable, Equatable {
     public var formula: Formula?
     /// At most this many children picked (`choice: any`).
     public var limit: Int?
+    /// Labels a plan's discount can name (`sessions`, `content`).
+    public var tags: [String]
 
     public init(
         id: String,
@@ -35,7 +37,8 @@ public struct Option: Codable, Sendable, Equatable {
         choice: Choice = .one,
         schedule: Schedule? = nil,
         formula: Formula? = nil,
-        limit: Int? = nil
+        limit: Int? = nil,
+        tags: [String] = []
     ) {
         self.id = id
         self.name = name ?? id
@@ -47,10 +50,11 @@ public struct Option: Codable, Sendable, Equatable {
         self.schedule = schedule
         self.formula = formula
         self.limit = limit
+        self.tags = tags
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, price, measures, data, children, choice, schedule, formula, limit
+        case id, name, price, measures, data, children, choice, schedule, formula, limit, tags
     }
 
     public init(
@@ -68,7 +72,8 @@ public struct Option: Codable, Sendable, Equatable {
             choice: try container.decodeIfPresent(Choice.self, forKey: .choice) ?? .one,
             schedule: try container.decodeIfPresent(Schedule.self, forKey: .schedule),
             formula: try container.decodeIfPresent(Formula.self, forKey: .formula),
-            limit: try container.decodeIfPresent(Int.self, forKey: .limit)
+            limit: try container.decodeIfPresent(Int.self, forKey: .limit),
+            tags: try container.decodeIfPresent([String].self, forKey: .tags) ?? []
         )
     }
 

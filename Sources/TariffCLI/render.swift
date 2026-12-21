@@ -195,4 +195,19 @@ struct Render {
         }
         return lines
     }
+
+    /// Rows as columns: text left, amounts right.
+    func grid(
+        _ rows: [[String]]
+    ) -> [String] {
+        let columns = rows.map(\.count).max() ?? 0
+        let widths = (0..<columns).map { column in rows.map { column < $0.count ? $0[column].count : 0 }.max() ?? 0 }
+        return rows.map { row in
+            row.enumerated().map { column, cell in
+                let padding = String(repeating: " ", count: max(0, widths[column] - cell.count))
+                let amount = cell.first == "€" || cell.first == "-" && cell.dropFirst().first == "€"
+                return amount ? padding + cell : cell + padding
+            }.joined(separator: "  ").replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+        }
+    }
 }

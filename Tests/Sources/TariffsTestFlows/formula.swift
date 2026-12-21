@@ -244,3 +244,62 @@ let costsFlow = TestFlow(
     try Expect.equal(try value.quote(workedExample).margin, nil, "no margin without costs")
     return []
 }
+
+let plansFlow = TestFlow(
+    "tariffs.plans",
+    title: "plans: a discount on covered options after surcharges, break-even spends, allowances and caps, self-selection",
+    tags: ["tariffs", "plans"]
+) {
+    var menu = ladder()
+    for index in menu.options.indices { menu.options[index].tags = ["sessions"] }
+    menu.options.append(Option(id: "book", price: 40))
+    menu.surcharges = [Surcharge(id: "complex", adjustment: Adjustment(kind: .percent, amount: 25, rounding: Rounding(unit: 5)))]
+    menu.plans = [
+        Plan(id: "monthly", fee: 12, period: .month, discount: 5, on: ["sessions"], allowances: ["harness": Allowance(included: 40)]),
+        Plan(id: "card25", fee: 190, discount: 25, on: ["sessions"], allowances: ["harness": Allowance(included: 720, overage: 0.05)]),
+        Plan(id: "card50", fee: 590, discount: 50, on: ["sessions"], rounding: Rounding(unit: 5), allowances: ["harness": Allowance(included: 1200, overage: 0.04)]),
+        Plan(id: "card100", fee: 4000, discount: 100),
+    ]
+
+    let medium = try menu.quote(Selection(picks: [Pick(id: "medium")], plan: "card25"))
+    try Expect.equal(medium.total, 1117.5, "25% off 1490")
+    try Expect.equal(medium.discount?.covered, 1490, "covered part")
+    let complex = try menu.quote(Selection(picks: [Pick(id: "medium")], surcharges: ["complex"], plan: "card50"))
+    try Expect.equal(complex.total, 935, "50% off the surcharged 1865, to the nearest 5")
+    try Expect.equal(try menu.quote(Selection(picks: [Pick(id: "book")], plan: "card25")).total, 40, "an option outside the scope")
+    try Expect.equal(try menu.quote(Selection(picks: [Pick(id: "large")], plan: "card100")).total, 0, "100 rides free")
+    try Expect.throwsError("an unknown plan") { _ = try menu.quote(Selection(picks: [Pick(id: "small")], plan: "gold")) }
+
+    try near(menu.plans[1].breakEven, 760, "card 25 pays off at 190 / 25%")
+    try near(menu.plans[0].feePerYear, 144, "12 a month")
+
+    let reader = Profile(id: "reader", usage: ["harness": 300], expects: "monthly")
+    let heavy = Profile(id: "heavy", purchases: [.init(selection: Selection(picks: [Pick(id: "large")]), perYear: 2)], usage: ["harness": 1000], expects: "card50")
+    menu.profiles = [reader, heavy]
+    let none = try menu.yearCost(heavy, plan: nil)
+    try Expect.false(none.fits, "the harness is for members only")
+    let card25 = try menu.yearCost(heavy, plan: menu.plans[1])
+    try near(card25.total, 190 + 3980 * 0.75 + 280 * 0.05, "fee, discounted purchases, overage")
+    let monthly = try menu.yearCost(heavy, plan: menu.plans[0])
+    try Expect.equal(monthly.meters.first?.blocked, 520, "a cap blocks use beyond 480 a year")
+    menu.meters = ["harness": 0.1]
+    try near(try menu.yearCost(reader, plan: nil).total, 30, "a priced meter without a plan")
+    menu.meters = [:]
+
+    let comparison = try menu.compare()
+    try Expect.equal(comparison.rows.map { $0.cheapest?.id }, ["monthly", "card50"], "who picks what")
+    try Expect.equal(comparison.rows.map(\.selfSelects), [true, true], "as meant")
+    let crossing = try Expect.notNil(comparison.crossings.first { $0.lower.id == "card25" && $0.higher.id == "card50" }, "card 25 against card 50")
+    try near(crossing.spend, 1600, "(590 − 190) / 25%")
+    try Expect.equal(try menu.diagnose([.selfSelection]), [], "self-selection holds")
+    menu.profiles[0].expects = "card25"
+    try Expect.equal(try menu.diagnose([.selfSelection]).map(\.path), [["reader"]], "a profile that wouldn't choose its plan")
+
+    let url = packageRoot.appendingPathComponent("Examples/membership.frame")
+    let file = try Frame.decode(Menu.self, from: try TextFileReader(url).read().text, filePath: url.path)
+    try Expect.equal(try file.diagnose(), [], "the example passes every check")
+    try Expect.equal(file.plans.map(\.id), ["monthly", "card25", "card50"], "plans from frame")
+    try Expect.equal(file.plans[0].grants["access"], .text("members"), "grants from frame")
+    try Expect.equal(try file.analysis().rows.map(\.price), [150, 350, 990, 1490, 1990], "the schedule prices only its rows")
+    return [.field("crossing", "\(crossing.spend)")]
+}

@@ -7,21 +7,25 @@ public struct Selection: Codable, Sendable, Equatable {
     public var picks: [Pick]
     public var inputs: [String: Value]
     public var surcharges: [String]
+    /// The buyer's plan, by id: its discount applies after surcharges.
+    public var plan: String?
 
     public init(
         option: String = "",
         picks: [Pick] = [],
         inputs: [String: Value] = [:],
-        surcharges: [String] = []
+        surcharges: [String] = [],
+        plan: String? = nil
     ) {
         self.option = option
         self.picks = picks
         self.inputs = inputs
         self.surcharges = surcharges
+        self.plan = plan
     }
 
     enum CodingKeys: String, CodingKey {
-        case option, picks, inputs, surcharges
+        case option, picks, inputs, surcharges, plan
     }
 
     public init(
@@ -32,7 +36,8 @@ public struct Selection: Codable, Sendable, Equatable {
             option: try container.decodeIfPresent(String.self, forKey: .option) ?? "",
             picks: try container.decodeIfPresent([Pick].self, forKey: .picks) ?? [],
             inputs: try container.decodeIfPresent([String: Value].self, forKey: .inputs) ?? [:],
-            surcharges: try container.decodeIfPresent([String].self, forKey: .surcharges) ?? []
+            surcharges: try container.decodeIfPresent([String].self, forKey: .surcharges) ?? [],
+            plan: try container.decodeIfPresent(String.self, forKey: .plan)
         )
     }
 
@@ -138,6 +143,14 @@ public struct Quote: Sendable, Equatable {
         public let after: Double
     }
 
+    /// A plan's discount on the part of the price it covers.
+    public struct Discount: Sendable, Equatable {
+        public let plan: Plan
+        /// The part of the price the plan covers.
+        public let covered: Double
+        public let amount: Double
+    }
+
     public let option: Option
     /// The option's own price (its formula, schedule or fixed price), picks
     /// included when the formula reads them.
@@ -147,6 +160,7 @@ public struct Quote: Sendable, Equatable {
     /// Every pick's own price.
     public let picks: [Quote.Line]
     public let surcharges: [Applied]
+    public let discount: Discount?
     public let total: Double
     public let steps: [Step]
     public let excludingTax: Double?
@@ -254,12 +268,35 @@ extension Menu {
             applied.append(Quote.Applied(surcharge: surcharge, before: total, after: after))
             total = after
         }
+
+        // The plan last: on the whole when it covers the option, else on the
+        // picks it covers (their share of the surcharged total).
+        var discount: Quote.Discount?
+        if let id = selection.plan {
+            let plan = try plan(id)
+            let subtotal = base + added.map(\.price).reduce(0, +)
+            let coveredPart: Double
+            if plan.covers(option) {
+                coveredPart = subtotal
+            } else {
+                coveredPart = zip(picked, lines).filter { plan.covers($0.0.option) }.map(\.1.price).reduce(0, +)
+                    * (option.formula == nil ? 1 : 0)
+            }
+            let covered = subtotal > 0 ? total * coveredPart / subtotal : 0
+            if covered > 0, plan.discount > 0 {
+                let exactDiscount = covered * plan.discount / 100
+                let after = plan.rounding.map { $0.apply(to: total - exactDiscount) } ?? (total - exactDiscount)
+                discount = Quote.Discount(plan: plan, covered: covered, amount: total - after)
+                total = after
+            }
+        }
         return Quote(
             option: option,
             base: base,
             added: added,
             picks: lines,
             surcharges: applied,
+            discount: discount,
             total: total,
             steps: steps,
             excludingTax: tax?.excluding(total),

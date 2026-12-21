@@ -14,6 +14,7 @@ enum TariffCommand: ArgumentCommand {
         VariantsCommand.self,
         ExplainCommand.self,
         FitCommand.self,
+        PlansCommand.self,
     ]
 }
 
@@ -251,6 +252,9 @@ enum ExplainCommand: BoundArgumentCommand {
         @Opts("surcharge", help: "a surcharge by id (repeatable, in order)")
         var surcharges: [String]
 
+        @Opt("plan", help: "the buyer's plan, by id")
+        var plan: String?
+
         init() {}
     }
 
@@ -270,7 +274,8 @@ enum ExplainCommand: BoundArgumentCommand {
             option: options.option ?? "",
             picks: try options.picks.map(Pick.init(parsing:)),
             inputs: inputs,
-            surcharges: options.surcharges
+            surcharges: options.surcharges,
+            plan: options.plan
         )
         let quote = try menu.quote(selection)
         let render = Render(menu: menu)
@@ -282,6 +287,9 @@ enum ExplainCommand: BoundArgumentCommand {
         }
         for applied in quote.surcharges {
             print("  \(applied.surcharge.name): \(render.money(applied.before)) → \(render.money(applied.after))")
+        }
+        if let discount = quote.discount {
+            print("  \(discount.plan.name): −\(render.number(discount.plan.discount))% on \(render.money(discount.covered)) = −\(render.money(discount.amount))")
         }
         if let margin = quote.margin {
             print("")
@@ -351,5 +359,75 @@ extension Selection {
         }
         parts += inputs.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.description)" }
         return parts.joined(separator: " ")
+    }
+}
+
+/// `tariff plans menu`: the plans, where they pay off, and what each kind of
+/// buyer pays a year under each.
+enum PlansCommand: BoundArgumentCommand {
+    static let name = "plans"
+
+    struct Options: ArgumentGroup, Sendable {
+        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        var path: String
+
+        var file: String? { path.isEmpty ? nil : path }
+
+        @Group("menu")
+        var flags: MenuFlags
+
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        let (menu, notes) = try options.flags.menu(file: options.file)
+        notes.forEach { print($0) }
+        guard !menu.plans.isEmpty else { throw TariffError.unknownPlan("(the menu has no plans)") }
+        let render = Render(menu: menu)
+
+        var rows: [[String]] = [["plan", "fee", "a year", "discount", "on", "pays off at", "allowances", "grants"]]
+        for plan in menu.plans {
+            rows.append([
+                plan.name,
+                "\(render.money(plan.fee))/\(plan.period.rawValue)",
+                render.money(plan.feePerYear),
+                plan.discount > 0 ? "\(render.number(plan.discount))%" : "",
+                plan.on.isEmpty ? (plan.discount > 0 ? "everything" : "") : plan.on.joined(separator: ", "),
+                plan.breakEven.map { render.money($0) + " a year" } ?? "",
+                plan.allowances.sorted { $0.key < $1.key }.map { id, allowance in
+                    "\(id) \(render.number(allowance.included))/\(plan.period.rawValue)" + (allowance.overage.map { " then \(render.decimal($0)) each" } ?? " (cap)")
+                }.joined(separator: "; "),
+                plan.grants.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.description)" }.joined(separator: ", "),
+            ])
+        }
+        render.grid(rows).forEach { print($0) }
+        let comparison = try menu.compare()
+        if !comparison.crossings.isEmpty {
+            print("")
+            for crossing in comparison.crossings {
+                print("\(crossing.higher.name) beats \(crossing.lower.name) above \(render.money(crossing.spend)) a year on what both cover")
+            }
+        }
+        if !comparison.rows.isEmpty {
+            print("")
+            var table: [[String]] = [["buyer", "no plan"] + menu.plans.map(\.name) + ["cheapest", ""]]
+            for row in comparison.rows {
+                let cells = row.costs.map { cost in
+                    cost.fits ? render.money(cost.total) : "✗ " + cost.meters.filter { $0.blocked > 0 }.map(\.id).joined(separator: ",")
+                }
+                let verdict: String = switch row.selfSelects {
+                case true?: "✓ as meant"
+                case false?: "✗ meant: \(row.profile.expects ?? "")"
+                case nil: ""
+                }
+                table.append([row.profile.name] + cells + [row.cheapest?.plan?.name ?? (row.cheapest == nil ? "" : "no plan"), verdict])
+            }
+            render.grid(table).forEach { print($0) }
+            print("")
+            print("a year: the fee, purchases after the discount, and metered use beyond the allowance; ✗ = use the plan doesn't allow")
+        }
     }
 }
