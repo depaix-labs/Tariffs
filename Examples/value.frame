@@ -4,6 +4,7 @@
 //
 // tariff explain Examples/value.frame --option programme --pick separation:level=severe,outcomes=2 --pick pulling:level=noticeable,outcomes=2 --input km=10
 // tariff fit Examples/value.frame --param base --param overlap
+// A problem solved is worth `worth` times its weighed price to the owner; the programme is worth the sum.
 
 let name = "Value-based programme";
 
@@ -13,6 +14,7 @@ let parameters = .{
     .perOutcome = 0.06,
     .floor = 900,
     .ceiling = 3500,
+    .worth = 3,
 };
 
 let tables = [
@@ -27,10 +29,11 @@ let options = [
         .choice = .any,
         .limit = 3,
         .formula = "round(clamp(base + bundle(price, overlap), floor, ceiling), 50) + lookup(travel, km)",
+        .value = "sum(value)",
         .children = [
-            .{ .id = "separation", .name = "Separation", .measures = .{ .weight = 1000 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)" },
-            .{ .id = "pulling", .name = "Pulling", .measures = .{ .weight = 550 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)" },
-            .{ .id = "reactivity", .name = "Reactivity", .measures = .{ .weight = 900 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)" },
+            .{ .id = "separation", .name = "Separation", .measures = .{ .weight = 1000 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)", .value = "worth * price" },
+            .{ .id = "pulling", .name = "Pulling", .measures = .{ .weight = 550 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)", .value = "worth * price" },
+            .{ .id = "reactivity", .name = "Reactivity", .measures = .{ .weight = 900 }, .formula = "weight * lookup(severity, level) * (1 + perOutcome * outcomes)", .value = "worth * price" },
         ],
     },
     .{ .id = "sessions", .name = "Sessions", .measures = .{ .sessions = 8 }, .formula = "blocks(sessions, 3, 300, 4, 250, 200)" },

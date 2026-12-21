@@ -19,6 +19,8 @@ public enum Check: String, Sendable, Codable, CaseIterable {
     case buyerMargin
     /// No price sits just over a psychological threshold (1010, 2050).
     case thresholds
+    /// No price above its value, and every share captured within the menu's band.
+    case valueCapture
 }
 
 public struct Diagnostic: Sendable, Equatable, CustomStringConvertible {
@@ -63,6 +65,27 @@ extension Menu {
                 }
             }
             visit(try priced())
+        }
+        if checks.contains(.valueCapture), value != nil || root.find(where: { $0.value != nil }) {
+            func visit(_ node: Priced) throws {
+                for child in node.children {
+                    if let price = child.price, let worth = try captured(child.option, price: price, values: Self.measureValues(child.option)) {
+                        let shareText = worth.share.map { "\(Int(($0 * 100).rounded()))%" } ?? "all"
+                        if worth.surplus < 0 {
+                            diagnostics.append(Diagnostic(severity: .failure, check: .valueCapture, path: child.path,
+                                message: "\(child.name) costs \(price.rounded().plain), more than its value of \(worth.value.rounded().plain): the buyer gains nothing"))
+                        } else if let share = worth.share, let low = capture?.low, share < low {
+                            diagnostics.append(Diagnostic(severity: .failure, check: .valueCapture, path: child.path,
+                                message: "\(child.name) captures \(shareText) of its value of \(worth.value.rounded().plain), under \(Int((low * 100).rounded()))%: money left with the buyer"))
+                        } else if let share = worth.share, let high = capture?.high, share > high {
+                            diagnostics.append(Diagnostic(severity: .failure, check: .valueCapture, path: child.path,
+                                message: "\(child.name) captures \(shareText) of its value of \(worth.value.rounded().plain), over \(Int((high * 100).rounded()))%: too little left for the buyer"))
+                        }
+                    }
+                    try visit(child)
+                }
+            }
+            try visit(try priced())
         }
         if checks.contains(.buyerMargin), costs != nil, !profiles.isEmpty {
             for row in try compare().rows {

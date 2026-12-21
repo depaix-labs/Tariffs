@@ -28,6 +28,8 @@ public struct Option: Codable, Sendable, Equatable {
     public var tags: [String]
     /// How many sell a year at a price: for the profit-maximising price.
     public var demand: Demand?
+    /// What the option is worth to the buyer, in money; reads `price` too.
+    public var value: Formula?
 
     public init(
         id: String,
@@ -41,7 +43,8 @@ public struct Option: Codable, Sendable, Equatable {
         formula: Formula? = nil,
         limit: Int? = nil,
         tags: [String] = [],
-        demand: Demand? = nil
+        demand: Demand? = nil,
+        value: Formula? = nil
     ) {
         self.id = id
         self.name = name ?? id
@@ -55,10 +58,11 @@ public struct Option: Codable, Sendable, Equatable {
         self.limit = limit
         self.tags = tags
         self.demand = demand
+        self.value = value
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, price, measures, data, children, choice, schedule, formula, limit, tags, demand
+        case id, name, price, measures, data, children, choice, schedule, formula, limit, tags, demand, value
     }
 
     public init(
@@ -78,7 +82,8 @@ public struct Option: Codable, Sendable, Equatable {
             formula: try container.decodeIfPresent(Formula.self, forKey: .formula),
             limit: try container.decodeIfPresent(Int.self, forKey: .limit),
             tags: try container.decodeIfPresent([String].self, forKey: .tags) ?? [],
-            demand: try container.decodeIfPresent(Demand.self, forKey: .demand)
+            demand: try container.decodeIfPresent(Demand.self, forKey: .demand),
+            value: try container.decodeIfPresent(Formula.self, forKey: .value)
         )
     }
 
@@ -118,6 +123,13 @@ public struct Option: Codable, Sendable, Equatable {
             if let found = child.find(id) { return found }
         }
         return nil
+    }
+
+    /// Whether this option or one below it matches.
+    public func find(
+        where matches: (Option) -> Bool
+    ) -> Bool {
+        matches(self) || children.contains { $0.find(where: matches) }
     }
 
     /// Changes the first option with this id; false when there is none.

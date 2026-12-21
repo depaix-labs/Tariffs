@@ -167,6 +167,9 @@ public struct Quote: Sendable, Equatable {
     public let instalments: Int?
     /// Costs against the total, when the menu has costs.
     public let margin: Margin?
+    /// Value to the buyer against the total: the option's value formula, or
+    /// the sum of the picks' values when only they have one.
+    public let captured: Captured?
 }
 
 extension Menu {
@@ -209,6 +212,7 @@ extension Menu {
         let top = Scope(values: topValues)
 
         var children: [Scope.Child] = []
+        var pickValues: [Captured] = []
         var lines: [Quote.Line] = []
         var pickSteps: [Step] = []
         for entry in picked {
@@ -229,6 +233,10 @@ extension Menu {
             }
             lines.append(Quote.Line(id: entry.option.id, name: entry.option.name, price: price))
             values["price"] = (.number(price), "price of \(entry.option.name)")
+            if let worth = try captured(entry.option, price: price, values: values, parent: top) {
+                values["value"] = (.number(worth.value), "value of \(entry.option.name)")
+                pickValues.append(worth)
+            }
             children.append(Scope.Child(option: entry.option, scope: Scope(values: values, parent: top)))
         }
 
@@ -301,7 +309,13 @@ extension Menu {
             steps: steps,
             excludingTax: tax?.excluding(total),
             instalments: terms?.count(for: total),
-            margin: try margin(price: total, values: costValues, children: children, exact: exact)
+            margin: try margin(price: total, values: costValues, children: children, exact: exact),
+            captured: try captured(option, price: total, values: costValues, children: children)
+                ?? (pickValues.isEmpty ? nil : Captured(
+                    value: pickValues.map(\.value).reduce(0, +),
+                    price: total,
+                    steps: pickValues.flatMap(\.steps)
+                ))
         )
     }
 }

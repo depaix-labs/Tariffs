@@ -438,3 +438,42 @@ let demandFlow = TestFlow(
     let best = try Expect.notNil(candidates.max { ($0.profit ?? 0) < ($1.profit ?? 0) }, "best")
     return [.field("example best ladder", best.prices.map(\.description).joined(separator: " / "))]
 }
+
+let valueFlow = TestFlow(
+    "tariffs.value",
+    title: "value capture: price over value per option and per quote, the buyer's surplus, the value check and its band",
+    tags: ["tariffs", "value"]
+) {
+    var menu = ladder()
+    menu.value = try Formula("1200 + 300 * sessions")
+    let captures = try menu.captures().map { try Expect.notNil($0, "a value") }
+    try Expect.equal(captures.map(\.value), [2100, 2700, 3300], "the menu's value formula per option")
+    try near(captures[0].share, 990.0 / 2100, "share captured")
+    try Expect.equal(captures[2].surplus, 1310, "the buyer keeps value minus price")
+    try Expect.equal(try menu.diagnose([.valueCapture]), [], "every price under its value")
+
+    menu.capture = ValueBand(low: 0.5, high: 0.58)
+    let band = try menu.diagnose([.valueCapture])
+    try Expect.equal(band.map(\.path), [["small"], ["large"]], "small under the band, large over it")
+    try Expect.true(band[0].message.contains("money left with the buyer"), band[0].message)
+
+    menu.options[1].value = try Formula("price * 0.9")
+    try Expect.equal(try menu.diagnose([.valueCapture]).filter { $0.path == ["medium"] }.first?.message.contains("gains nothing"), true, "a price above its value")
+    try near(try menu.captures()[1]?.share, 1 / 0.9, "an option's own value formula wins, and may read price")
+
+    let quote = try menu.quote(Selection(picks: [Pick(id: "large")]))
+    try Expect.equal(quote.captured?.value, 3300, "a quote's value, with the pick's measures")
+
+    let url = packageRoot.appendingPathComponent("Examples/value.frame")
+    let file = try Frame.decode(Menu.self, from: try TextFileReader(url).read().text, filePath: url.path)
+    let worked = try file.quote(file.observations[0].selection)
+    try near(worked.captured?.value, 3 * (1512 + 616), "the programme's value is the sum of its problems'", within: 1e-6)
+    try near(worked.captured?.share, 2300 / (3 * 2128.0), "the worked example captures about 36%", within: 1e-6)
+
+    var picksOnly = try valueMenu()
+    for index in picksOnly.options[0].children.indices { picksOnly.options[0].children[index].value = try Formula("2 * price") }
+    let summed = try picksOnly.quote(workedExample)
+    try near(summed.captured?.value, 2 * (1512 + 616), "without a value of its own, the option sums its picks'", within: 1e-6)
+    try Expect.equal(try ladder().quote(Selection(picks: [Pick(id: "small")])).captured, nil, "no value formula, no value")
+    return [.field("worked example capture", "\(worked.captured?.share ?? 0)")]
+}

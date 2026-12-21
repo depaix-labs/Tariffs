@@ -35,6 +35,10 @@ public struct Menu: Codable, Sendable, Equatable {
     public var meters: [String: Double]
     /// Psychological price thresholds the `thresholds` check holds prices to.
     public var thresholds: Thresholds?
+    /// The value formula of every option without its own.
+    public var value: Formula?
+    /// The share of value prices should capture (`valueCapture` check).
+    public var capture: ValueBand?
 
     public init(
         name: String,
@@ -55,7 +59,9 @@ public struct Menu: Codable, Sendable, Equatable {
         plans: [Plan] = [],
         profiles: [Profile] = [],
         meters: [String: Double] = [:],
-        thresholds: Thresholds? = nil
+        thresholds: Thresholds? = nil,
+        value: Formula? = nil,
+        capture: ValueBand? = nil
     ) {
         self.name = name
         self.unit = unit
@@ -76,11 +82,13 @@ public struct Menu: Codable, Sendable, Equatable {
         self.profiles = profiles
         self.meters = meters
         self.thresholds = thresholds
+        self.value = value
+        self.capture = capture
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
-        case parameters, tables, observations, costs, plans, profiles, meters, thresholds
+        case parameters, tables, observations, costs, plans, profiles, meters, thresholds, value, capture
     }
 
     public init(
@@ -106,7 +114,9 @@ public struct Menu: Codable, Sendable, Equatable {
             plans: try container.decodeIfPresent([Plan].self, forKey: .plans) ?? [],
             profiles: try container.decodeIfPresent([Profile].self, forKey: .profiles) ?? [],
             meters: try container.decodeIfPresent([String: Double].self, forKey: .meters) ?? [:],
-            thresholds: try container.decodeIfPresent(Thresholds.self, forKey: .thresholds)
+            thresholds: try container.decodeIfPresent(Thresholds.self, forKey: .thresholds),
+            value: try container.decodeIfPresent(Formula.self, forKey: .value),
+            capture: try container.decodeIfPresent(ValueBand.self, forKey: .capture)
         )
     }
 

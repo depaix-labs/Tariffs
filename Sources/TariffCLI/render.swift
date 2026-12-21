@@ -77,7 +77,8 @@ struct Render {
 
     func table(
         _ analysis: Analysis,
-        margins: [Margin?] = []
+        margins: [Margin?] = [],
+        captures: [Captured?] = []
     ) -> [String] {
         let unit = analysis.measure ?? "units"
         let instalments = analysis.rows.first?.instalments
@@ -111,6 +112,14 @@ struct Render {
                 ("%", false, analysis.rows.indices.map { margin($0).map { percent($0.share) } ?? "" }),
                 ("/hour", false, analysis.rows.indices.map { margin($0)?.perHour.map(money) ?? "" }),
                 ("floor", false, analysis.rows.indices.map { margin($0)?.floor.map(money) ?? "" }),
+            ]
+        }
+        if captures.contains(where: { $0 != nil }) {
+            let capture = { (index: Int) in index < captures.count ? captures[index] : nil }
+            columns += [
+                ("value", false, analysis.rows.indices.map { capture($0).map { money($0.value) } ?? "" }),
+                ("captured", false, analysis.rows.indices.map { capture($0)?.share.map { percent($0) } ?? "" }),
+                ("buyer keeps", false, analysis.rows.indices.map { capture($0).map { money($0.surplus) } ?? "" }),
             ]
         }
         columns = columns.filter { column in column.cells.contains { !$0.isEmpty } || column.header == "option" }

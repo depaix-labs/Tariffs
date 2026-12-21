@@ -54,7 +54,7 @@ enum ShowCommand: BoundArgumentCommand {
         }
         print("")
         let analysis = Analysis(priced, measure: menu.schedule?.on ?? menu.unit, tax: menu.tax, terms: menu.terms)
-        render.table(analysis, margins: try menu.margins()).forEach { print($0) }
+        render.table(analysis, margins: try menu.margins(), captures: try menu.captures()).forEach { print($0) }
         if let summary = render.summary(analysis) {
             print("")
             print("  " + summary)
@@ -300,6 +300,10 @@ enum ExplainCommand: BoundArgumentCommand {
             print("")
             render.steps(margin.steps).forEach { print($0) }
         }
+        if let captured = quote.captured {
+            print("")
+            render.steps(captured.steps).forEach { print($0) }
+        }
         print("")
         var total = "total \(render.money(quote.total))"
         if let excluding = quote.excludingTax { total += " (excl. \(render.money(excluding)))" }
@@ -310,6 +314,9 @@ enum ExplainCommand: BoundArgumentCommand {
             if let perHour = margin.perHour { line += ", \(render.money(perHour)) an hour" }
             if let floor = margin.floor { line += "; floor \(render.money(floor))" + (margin.price + 0.5 < floor ? " ✗ under it" : "") }
             print(line)
+        }
+        if let captured = quote.captured {
+            print("value \(render.money(captured.value)) to the buyer: the price captures \(captured.share.map { render.percent($0) } ?? "all"), the buyer keeps \(render.money(captured.surplus))" + (captured.surplus < 0 ? " ✗ more than it's worth" : ""))
         }
     }
 }

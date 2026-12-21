@@ -85,6 +85,12 @@ Give `points` (estimates: at this price, this volume a year) and the curve is fi
 
 By default the search stays within the estimates (10% beyond either end), because a fitted curve says little outside them. `--range` widens it, and a best price at the edge is flagged. Without costs it maximises revenue. The sweep adds a profit column with `--sort profit`, which optimises a whole ladder. Options are treated as independent: buyers moving between packages (cannibalisation) is not modelled. See [Examples/demand.frame](Examples/demand.frame).
 
+## Value capture
+
+An option's `value` is a formula for what it is worth to the buyer, in money. It reads the same names as a price formula, plus `price`. The menu's `value` is the default for options without their own. Inside an aggregate over picks, `value` is each pick's value, so a programme can be worth `sum(value)`.
+
+`tariff show` adds the value, the share the price captures (price ÷ value) and what the buyer keeps (value − price). A quote carries the same: its option's value, or the sum of its picks' values. The `valueCapture` check fails a price above its value, and a share outside `capture = .{ .low = 0.3, .high = 0.65 }` when the menu sets one. Simon's rule is that price follows value: above it nothing sells, and far below it money stays with the buyer.
+
 ## Menus by name
 
 A menu can be named instead of given as a path: `tariff show pakketten` looks for `pakketten.frame` (or `.json`) in `.config/tariff/menus/` of every root that Frame's `Roots` reads: your home first, then each shared root in `~/.config/roots.frame`. So a team's synced folder can hold shared menus, and a private copy shadows a shared one. `tariff menus` lists them per root, along with iCloud files that aren't downloaded and sync conflict copies.
