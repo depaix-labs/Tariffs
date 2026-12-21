@@ -30,11 +30,12 @@ public struct Market: Codable, Sendable, Equatable {
     public var kind: Kind
     /// Choice: the buyers a year who consider the menu.
     public var size: Double?
-    /// Choice: utility lost per unit of price.
+    /// Choice: utility lost per unit of price. Given with scenarios, it is held
+    /// and only the appeal is fitted; left out, the scenarios fit it too.
     public var sensitivity: Double?
     /// Choice: each option's appeal, by id; the options in the market.
     public var appeal: [String: Double]
-    /// Choice: estimates to fit `appeal` and `sensitivity` (and `size` when it is left out) to.
+    /// Choice: estimates to fit `appeal` to, and `sensitivity` and `size` when they are left out.
     public var scenarios: [Scenario]
     /// Cross-elasticity: by option, the elasticity of its volume to each other option's price.
     public var cross: [String: [String: Double]]
@@ -183,7 +184,8 @@ extension Menu {
         let ids = market.appeal.keys.sorted()
         guard !ids.isEmpty else { throw TariffError.demand("a choice market names its options in appeal (a start value each)") }
         let fitsSize = market.size == nil
-        let names = ids.map { "appeal.\($0)" } + ["sensitivity"] + (fitsSize ? ["size"] : [])
+        let fitsSensitivity = market.sensitivity == nil
+        let names = ids.map { "appeal.\($0)" } + (fitsSensitivity ? ["sensitivity"] : []) + (fitsSize ? ["size"] : [])
         let observed = market.scenarios.flatMap { scenario in ids.compactMap { scenario.volumes[$0] } }
         guard observed.count >= names.count else {
             throw TariffError.demand("the scenarios give \(observed.count) volumes for \(names.count) unknowns")
@@ -199,14 +201,15 @@ extension Menu {
         var start = ids.map { id in
             Foundation.log(Swift.max(first.volumes[id] ?? 1, 1e-3) / rest) + beta * (first.prices[id] ?? meanPrice)
         }
-        start.append(beta)
+        if fitsSensitivity { start.append(beta) }
         if fitsSize { start.append(size) }
 
         func model(_ values: [Double]) -> Market {
             var fitted = market
             for (index, id) in ids.enumerated() { fitted.appeal[id] = values[index] }
-            fitted.sensitivity = values[ids.count]
-            fitted.size = fitsSize ? values[ids.count + 1] : market.size
+            var rest = Array(values.dropFirst(ids.count))
+            if fitsSensitivity { fitted.sensitivity = rest.removeFirst() }
+            if fitsSize { fitted.size = rest.removeFirst() }
             return fitted
         }
         let solution = try LevenbergMarquardt.minimize(start: start, names: names, iterations: 500) { values in

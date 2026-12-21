@@ -528,6 +528,17 @@ let marketFlow = TestFlow(
     try near(fitted.error, 0, "exact scenarios", within: 1e-4)
     try Expect.true(try fitting.demandProfit() != nil, "the sweep's profit uses the market")
 
+    // A given sensitivity is held: one scenario fits the appeal alone.
+    var held = fitting
+    held.market?.scenarios = Array(fitting.market!.scenarios.prefix(1))
+    held.market?.sensitivity = 0.002
+    let heldFit = try held.fittedMarket()
+    try Expect.equal(heldFit.market.sensitivity, 0.002, "a given sensitivity is held")
+    let observed = held.market!.scenarios[0]
+    try near(try held.marketState(heldFit.market, prices: observed.prices).volumes["medium"], observed.volumes["medium"]!, "the scenario's volumes stay", within: 1e-3)
+    held.market?.sensitivity = nil
+    try Expect.throwsError("one scenario can't fit the sensitivity too") { _ = try held.fittedMarket() }
+
     // Cross elasticity: Small's own curve, raised when Medium costs more.
     var cross = ladder()
     cross.options[0].demand = Demand(kind: .linear, parameters: ["a": 100, "b": 0.05])

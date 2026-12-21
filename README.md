@@ -89,7 +89,7 @@ By default the search stays within the estimates (10% beyond either end), becaus
 
 `tariff demand` treats options as independent. A menu's `market` links them: a price change on one moves buyers to the others or to buying nothing.
 
-- `kind = .choice`: a multinomial logit. Of `size` buyers a year, the share taking option i is e^(appeal_i − sensitivity·p_i) / (1 + Σ e^(…)), and the rest buy nothing. `scenarios` (prices of every option, and the volumes at them) fit `appeal` and `sensitivity`, and `size` too when it is left out.
+- `kind = .choice`: a multinomial logit. Of `size` buyers a year, the share taking option i is e^(appeal_i − sensitivity·p_i) / (1 + Σ e^(…)), and the rest buy nothing. `scenarios` (prices of every option, and the volumes at them) fit `appeal`, and `sensitivity` and `size` too when they are left out. With a `sensitivity` given, one scenario (today's sales) is enough, and `--sensitivity` tries another value while keeping the scenarios' volumes.
 - `kind = .crossElasticity`: each option's own `demand`, times (p_j / reference_j)^ε_ij for the other options (`cross`; ε > 0 for substitutes).
 
 `tariff market` shows volumes and shares now (or `--price` what-ifs), each option's elasticity, and where the buyers a 1% rise loses go: to which option, and to nothing. Its best prices come two ways. "Each alone" sets every price for its own option's profit, as if the others didn't react. "Together" maximises the total. It also shows the best rounded combination and what ignoring the cannibalisation costs. With a market, the sweep's profit column uses it. See [Examples/market.frame](Examples/market.frame).

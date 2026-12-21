@@ -652,6 +652,9 @@ enum MarketCommand: BoundArgumentCommand {
         @Opts("price", help: "a what-if price, option=value (repeatable): the market read there")
         var prices: [String]
 
+        @Opt("sensitivity", help: "try another price sensitivity (choice, with scenarios): appeal is fitted again, so the scenarios' volumes stay")
+        var sensitivity: Double?
+
         @Opt("spread", default: 0.5, help: "search each price within this share of its current value")
         var spread: Double
 
@@ -662,9 +665,15 @@ enum MarketCommand: BoundArgumentCommand {
         _ options: Options,
         invocation: ParsedInvocation
     ) async throws {
-        let (menu, notes) = try options.flags.menu(file: options.file)
+        var (menu, notes) = try options.flags.menu(file: options.file)
         notes.forEach { print($0) }
-        guard menu.market != nil else { throw TariffError.demand("the menu has no market") }
+        guard let declared = menu.market else { throw TariffError.demand("the menu has no market") }
+        if let sensitivity = options.sensitivity {
+            guard declared.kind == .choice, !declared.scenarios.isEmpty else {
+                throw TariffError.demand("--sensitivity needs a choice market with scenarios")
+            }
+            menu.market?.sensitivity = sensitivity
+        }
         var given: [String: Double] = [:]
         for text in options.prices {
             let (id, value) = try MenuFlags.assignment(text)
