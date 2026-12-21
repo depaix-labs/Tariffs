@@ -360,3 +360,81 @@ let leversFlow = TestFlow(
     try Expect.equal(try file.diagnose(), [], "the example passes every check")
     return [.field("example profit", "\(example.profit.rounded())")]
 }
+
+/// One option with a demand and a fixed unit cost, no tax: the textbook setting.
+func demandMenu(
+    _ demand: Demand,
+    cost: Double,
+    price: Double = 1000
+) throws -> Menu {
+    Menu(
+        name: "demand",
+        options: [Option(id: "x", price: price, demand: demand)],
+        costs: Costs(formula: try Formula("\(cost)"))
+    )
+}
+
+let demandFlow = TestFlow(
+    "tariffs.demand",
+    title: "price-response curves fit their estimates; the optimum matches the closed forms; rounding, edges, the profit sweep",
+    tags: ["tariffs", "demand"]
+) {
+    // Fits recover the curves that made the points.
+    let linearTruth = Demand(kind: .linear, parameters: ["a": 100, "b": 0.05])
+    let linear = try Demand(kind: .linear, points: [600, 900, 1200, 1500].map { Demand.Point(price: $0, volume: linearTruth.volume(at: $0)) }).fitted()
+    try near(linear.demand.value("a"), 100, "linear a", within: 1e-6)
+    try near(linear.demand.value("b"), 0.05, "linear b", within: 1e-9)
+    try near(linear.error, 0, "exact points, no error", within: 1e-6)
+    try near(linearTruth.elasticity(at: 1000), 0.05 * 1000 / 50, "linear elasticity b·p/q", within: 1e-6)
+
+    let logitTruth = Demand(kind: .logit, parameters: ["market": 100, "midpoint": 1000, "steepness": 0.01])
+    let logit = try Demand(kind: .logit, points: [700, 850, 1000, 1150, 1300].map { Demand.Point(price: $0, volume: logitTruth.volume(at: $0)) }).fitted()
+    try near(logit.demand.value("midpoint"), 1000, "logit midpoint", within: 0.01)
+    try near(logit.demand.value("steepness"), 0.01, "logit steepness", within: 1e-6)
+
+    let elasticTruth = Demand(kind: .elasticity, parameters: ["scale": 4e7, "elasticity": 2])
+    let elastic = try Demand(kind: .elasticity, points: [150, 200, 300, 400].map { Demand.Point(price: $0, volume: elasticTruth.volume(at: $0)) }).fitted()
+    try near(elastic.demand.value("elasticity"), 2, "elasticity", within: 1e-4)
+
+    let gutenbergTruth = Demand(kind: .gutenberg, parameters: ["a": 60, "b": 0.02, "c": 0.2, "k": 0.008, "reference": 1500])
+    let gutenberg = try Demand(kind: .gutenberg, points: [1000, 1250, 1500, 1750, 2000].map { Demand.Point(price: $0, volume: gutenbergTruth.volume(at: $0)) }).fitted()
+    try near(gutenberg.error, 0, "Gutenberg fits its points", within: 0.05)
+    try near(gutenberg.demand.value("reference"), 1500, "reference at the middle of the estimates")
+
+    // Closed forms. Linear: p* = (a/b + c) / 2. Constant elasticity: p* = ε / (ε − 1) · c.
+    let linearOptimum = try demandMenu(linearTruth, cost: 400).optimize(["x"], range: 400...2000)
+    try near(linearOptimum.best.price, 1200, "linear optimum", within: 0.01)
+    let elasticOptimum = try demandMenu(elasticTruth, cost: 100, price: 250).optimize(["x"], range: 100...600)
+    try near(elasticOptimum.best.price, 200, "Amoroso–Robinson: 2 / (2 − 1) · 100", within: 0.01)
+    try near(elasticOptimum.current?.price, 250, "the current price")
+    try Expect.true(elasticOptimum.best.profit >= (elasticOptimum.current?.profit ?? 0), "the best beats now")
+    try Expect.false(elasticOptimum.atEdge, "inside the range")
+
+    let inelastic = Demand(kind: .elasticity, parameters: ["scale": 1000, "elasticity": 0.5])
+    try Expect.true(try demandMenu(inelastic, cost: 100).optimize(["x"], range: 100...600).atEdge, "inelastic demand: profit keeps rising")
+
+    var rounded = try demandMenu(linearTruth, cost: 400)
+    rounded.rounding = Rounding(ending: 90)
+    let roundedOptimum = try rounded.optimize(["x"], range: 400...2000)
+    try Expect.true(Rounding.ends(try Expect.notNil(roundedOptimum.rounded, "rounded").price, in: 90), "a rounded optimum ends in 90")
+    try Expect.true(roundedOptimum.rounded!.profit <= roundedOptimum.best.profit + 1e-6, "rounding can only cost profit")
+
+    try Expect.throwsError("no demand") { _ = try ladder().optimize(["small"]) }
+    try Expect.throwsError("too few points") { _ = try Demand(kind: .gutenberg, points: [.init(price: 1, volume: 1)]).fitted() }
+    try Expect.throwsError("no parameters, no points") { _ = try Demand(kind: .linear).fitted() }
+
+    // The example: three packages, a sweep sorted by profit without duplicate rows.
+    let url = packageRoot.appendingPathComponent("Examples/demand.frame")
+    let file = try Frame.decode(Menu.self, from: try TextFileReader(url).read().text, filePath: url.path)
+    try Expect.equal(file.demandPaths, [["small"], ["medium"], ["large"]], "options with a demand")
+    let medium = try file.optimize(["medium"])
+    try Expect.true(medium.range.lowerBound >= 990 * 0.9 - 1e-9 && medium.range.upperBound <= 1990 * 1.1 + 1e-9, "stays within the estimates")
+    let candidates = try file.sweep([
+        try SweepRange(parsing: "start=790..1290/50", increment: 50),
+        try SweepRange(parsing: "step=300..700/50", increment: 50),
+    ])
+    try Expect.true(candidates.allSatisfy { $0.profit != nil }, "every candidate has a profit")
+    try Expect.equal(Set(candidates.map(\.prices)).count, candidates.count, "no duplicate price rows")
+    let best = try Expect.notNil(candidates.max { ($0.profit ?? 0) < ($1.profit ?? 0) }, "best")
+    return [.field("example best ladder", best.prices.map(\.description).joined(separator: " / "))]
+}

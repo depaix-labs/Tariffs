@@ -74,57 +74,11 @@ extension Menu {
             for (name, value) in zip(names, values) { try menu.set(name, to: value) }
             return try observations.map { try menu.quote($0.selection, exact: true).total - $0.price }
         }
-        func cost(_ r: [Double]) -> Double { r.map { $0 * $0 }.reduce(0, +) }
-
-        var current = start
-        var r = try residuals(current)
-        var currentCost = cost(r)
-        let initialCost = currentCost
-        var damping = 1e-3
-        var iterations = 0
-        while iterations < limit {
-            iterations += 1
-            // Jacobian by forward differences.
-            var jacobian = [[Double]](repeating: [Double](repeating: 0, count: names.count), count: r.count)
-            for column in names.indices {
-                let h = Swift.max(1e-6, Swift.abs(current[column]) * 1e-6)
-                var moved = current
-                moved[column] += h
-                let shifted = try residuals(moved)
-                for row in r.indices { jacobian[row][column] = (shifted[row] - r[row]) / h }
-            }
-            var normal = [[Double]](repeating: [Double](repeating: 0, count: names.count), count: names.count)
-            var gradient = [Double](repeating: 0, count: names.count)
-            for row in r.indices {
-                for i in names.indices {
-                    gradient[i] += jacobian[row][i] * r[row]
-                    for j in names.indices { normal[i][j] += jacobian[row][i] * jacobian[row][j] }
-                }
-            }
-            for i in names.indices where normal[i][i] == 0 {
-                throw TariffError.fitFailed("\(names[i]) changes no observed price")
-            }
-            var improved = false
-            while damping < 1e12 {
-                var damped = normal
-                for i in names.indices { damped[i][i] += damping * normal[i][i] }
-                guard let delta = LeastSquares.square(damped, gradient.map { -$0 }) else { damping *= 10; continue }
-                let candidate = zip(current, delta).map { $0 + $1 }
-                let candidateResiduals = try residuals(candidate)
-                let candidateCost = cost(candidateResiduals)
-                if candidateCost < currentCost {
-                    let relative = (currentCost - candidateCost) / Swift.max(currentCost, 1e-12)
-                    current = candidate
-                    r = candidateResiduals
-                    currentCost = candidateCost
-                    damping = Swift.max(damping / 10, 1e-12)
-                    improved = relative > 1e-12
-                    break
-                }
-                damping *= 10
-            }
-            if !improved { break }
-        }
+        let solution = try LevenbergMarquardt.minimize(start: start, names: names, iterations: limit, residuals: residuals)
+        let current = solution.values
+        let initialCost = solution.initialCost
+        let currentCost = solution.cost
+        let iterations = solution.iterations
 
         var fitted = self
         for (name, value) in zip(names, current) { try fitted.set(name, to: value) }
@@ -164,5 +118,77 @@ extension LeastSquares {
             }
         }
         return (0..<n).map { augmented[$0][n] / augmented[$0][$0] }
+    }
+}
+
+/// Least squares for any residual function: Levenberg–Marquardt with
+/// forward-difference derivatives. Fitting menus and demand curves share it.
+enum LevenbergMarquardt {
+    struct Solution {
+        let values: [Double]
+        let initialCost: Double
+        let cost: Double
+        let iterations: Int
+    }
+
+    static func minimize(
+        start: [Double],
+        names: [String],
+        iterations limit: Int = 200,
+        residuals: ([Double]) throws -> [Double]
+    ) throws -> Solution {
+        func cost(_ r: [Double]) -> Double { r.map { $0 * $0 }.reduce(0, +) }
+        var current = start
+        var r = try residuals(current)
+        var currentCost = cost(r)
+        let initialCost = currentCost
+        var damping = 1e-3
+        var iterations = 0
+        while iterations < limit {
+            iterations += 1
+            var jacobian = [[Double]](repeating: [Double](repeating: 0, count: start.count), count: r.count)
+            for column in start.indices {
+                let h = Swift.max(1e-6, Swift.abs(current[column]) * 1e-6)
+                var moved = current
+                moved[column] += h
+                let shifted = try residuals(moved)
+                for row in r.indices { jacobian[row][column] = (shifted[row] - r[row]) / h }
+            }
+            var normal = [[Double]](repeating: [Double](repeating: 0, count: start.count), count: start.count)
+            var gradient = [Double](repeating: 0, count: start.count)
+            for row in r.indices {
+                for i in start.indices {
+                    gradient[i] += jacobian[row][i] * r[row]
+                    for j in start.indices { normal[i][j] += jacobian[row][i] * jacobian[row][j] }
+                }
+            }
+            for i in start.indices where normal[i][i] == 0 {
+                throw TariffError.fitFailed("\(names[i]) changes nothing it is fitted to")
+            }
+            var improved = false
+            while damping < 1e12 {
+                var damped = normal
+                for i in start.indices { damped[i][i] += damping * normal[i][i] }
+                guard let delta = LeastSquares.square(damped, gradient.map { -$0 }) else { damping *= 10; continue }
+                let candidate = zip(current, delta).map { $0 + $1 }
+                guard let candidateResiduals = try? residuals(candidate), candidateResiduals.allSatisfy(\.isFinite) else {
+                    damping *= 10
+                    continue
+                }
+                let candidateCost = cost(candidateResiduals)
+                if candidateCost < currentCost {
+                    let relative = (currentCost - candidateCost) / Swift.max(currentCost, 1e-12)
+                    current = candidate
+                    r = candidateResiduals
+                    currentCost = candidateCost
+                    damping = Swift.max(damping / 10, 1e-12)
+                    improved = relative > 1e-12
+                    break
+                }
+                damping *= 10
+            }
+            if !improved { break }
+        }
+        return Solution(values: current, initialCost: initialCost, cost: currentCost, iterations: iterations)
     }
 }

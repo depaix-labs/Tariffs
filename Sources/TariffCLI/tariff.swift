@@ -16,6 +16,7 @@ enum TariffCommand: ArgumentCommand {
         FitCommand.self,
         PlansCommand.self,
         LeversCommand.self,
+        DemandCommand.self,
         MenusCommand.self,
     ]
 }
@@ -103,7 +104,7 @@ enum SweepCommand: BoundArgumentCommand {
         @Flag("valid", help: "keep only menus that pass every check")
         var valid: Bool
 
-        @Opt("sort", help: "sort by ratio, top, spread, entry or price")
+        @Opt("sort", help: "sort by ratio, top, spread, entry, price or profit (with demands)")
         var sort: String?
 
         init() {}
@@ -131,6 +132,7 @@ enum SweepCommand: BoundArgumentCommand {
             case "spread": { $0.analysis.spread ?? 0 }
             case "entry": { $0.analysis.entryRate ?? 0 }
             case "price": { $0.prices.first ?? 0 }
+            case "profit": { -($0.profit ?? 0) }
             default: throw CLIError.unreadable("--sort", "unknown key \(sort)")
             }
             candidates.sort { key($0) < key($1) }
@@ -147,16 +149,17 @@ enum SweepCommand: BoundArgumentCommand {
                 candidate.analysis.marginalRatios.first.map { String(format: "%.2f", $0) } ?? "",
                 candidate.analysis.topDiscount.map { render.percent($0) } ?? "",
                 candidate.analysis.spread.map { String(format: "%.2f×", $0) } ?? "",
+                candidate.profit.map(render.money) ?? "",
                 candidate.failures.isEmpty ? "" : "✗ " + Set(candidate.failures.map(\.check.rawValue)).sorted().joined(separator: ","),
                 candidate.isCentre ? "← given" : "",
             ]
         }
-        let headers = ["prices", "entry/u", "extra/u", "ratio", "top -%", "spread", "checks", ""]
+        let headers = ["prices", "entry/u", "extra/u", "ratio", "top -%", "spread", "profit", "checks", ""]
         let widths = headers.indices.map { column in max(headers[column].count, rows.map { $0[column].count }.max() ?? 0) }
         func line(_ cells: [String]) -> String {
             cells.enumerated().map { column, cell in
                 let padding = String(repeating: " ", count: max(0, widths[column] - cell.count))
-                return column == 0 || column >= 6 ? cell + padding : padding + cell
+                return column == 0 || column >= 7 ? cell + padding : padding + cell
             }.joined(separator: "  ").replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
         }
         print(line(headers))
@@ -538,6 +541,88 @@ enum LeversCommand: BoundArgumentCommand {
         for change in [-20.0, -10, -5, 5, 10, 20] {
             let needed = Levers.volumeToOffset(priceChange: change / 100, margin: levers.marginShare)
             print("  price \(change > 0 ? "+" : "")\(render.number(change))%  →  volume " + (needed.map { render.percent($0, signed: true) } ?? "can't: the cut exceeds the margin"))
+        }
+    }
+}
+
+/// `tariff demand menu`: each option's price-response curve, fitted to its
+/// estimates, and the price that maximises profit.
+enum DemandCommand: BoundArgumentCommand {
+    static let name = "demand"
+
+    struct Options: ArgumentGroup, Sendable {
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
+        var path: String
+
+        var file: String? { path.isEmpty ? nil : path }
+
+        @Group("menu")
+        var flags: MenuFlags
+
+        @Opt("option", help: "one option, ids or positions joined by / (default: every option with a demand)")
+        var option: String?
+
+        @Opt("range", help: "prices to search, low..high")
+        var range: String?
+
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        let (menu, notes) = try options.flags.menu(file: options.file)
+        notes.forEach { print($0) }
+        let render = Render(menu: menu)
+        var range: ClosedRange<Double>?
+        if let text = options.range {
+            let bounds = text.components(separatedBy: "..")
+            guard bounds.count == 2, let low = Double(bounds[0]), let high = Double(bounds[1]), low < high else {
+                throw TariffError.badRange(text)
+            }
+            range = low...high
+        }
+        let paths = options.option.map { [$0.split(separator: "/").map(String.init)] } ?? menu.demandPaths
+        guard !paths.isEmpty else { throw TariffError.demand("no option in the menu has a demand") }
+        for (index, path) in paths.enumerated() {
+            if index > 0 { print("") }
+            let optimum = try menu.optimize(path, range: range)
+            let demand = optimum.demand
+            let parameters = demand.kind.parameterNames.map { "\($0) \(render.decimal(demand.value($0)))" }
+                + (demand.kind == .gutenberg ? ["reference \(render.decimal(demand.value("reference")))"] : [])
+            print("\(optimum.option.name): \(demand.kind.rawValue) (\(parameters.joined(separator: ", ")))"
+                + (optimum.fitError.map { ", fitted to \(demand.points.count) estimates, error \(render.decimal($0)) a year" } ?? ""))
+            func row(_ label: String, _ point: ProfitPoint) -> [String] {
+                [
+                    label,
+                    render.money(point.price),
+                    render.decimal(point.volume),
+                    render.money(point.unitMargin),
+                    render.money(point.profit),
+                    demand.elasticity(at: point.price).map { String(format: "%.2f", $0) } ?? "",
+                ]
+            }
+            var rows: [[String]] = [["", "price", "a year", "margin each", optimum.costed ? "profit" : "revenue excl.", "elasticity"]]
+            if let current = optimum.current { rows.append(row("now", current)) }
+            rows.append(row("best", optimum.best))
+            if let rounded = optimum.rounded { rows.append(row("rounded", rounded)) }
+            render.grid(rows).forEach { print("  " + $0) }
+            if let current = optimum.current, current.profit != 0 {
+                let gain = optimum.best.profit - current.profit
+                print("  best against now: \(gain >= 0 ? "+" : "")\(render.money(gain)) a year (\(render.percent(gain / Swift.abs(current.profit), signed: true)))")
+            }
+            if optimum.atEdge {
+                print("  ! the best price is at the edge of \(render.money(optimum.range.lowerBound))–\(render.money(optimum.range.upperBound)): profit keeps rising past it; widen --range or doubt the curve")
+            }
+            if !optimum.costed {
+                print("  (the menu has no costs: this maximises revenue excluding VAT)")
+            }
+            let peak = optimum.curve.map(\.profit).max() ?? 1
+            for point in optimum.curve {
+                let bar = String(repeating: "█", count: peak > 0 ? Swift.max(0, Int((point.profit / peak * 30).rounded())) : 0)
+                print("  \(render.money(point.price).padding(toLength: 8, withPad: " ", startingAt: 0)) \(bar)")
+            }
         }
     }
 }

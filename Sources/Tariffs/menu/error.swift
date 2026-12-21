@@ -27,6 +27,7 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
     case unknownPlan(String)
     case badPlan(String, String)
     case levers(String)
+    case demand(String)
 
     public var description: String {
         switch self {
@@ -84,6 +85,8 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
             "plan \(id): \(message)"
         case .levers(let message):
             "levers: \(message)"
+        case .demand(let message):
+            "demand: \(message)"
         }
     }
 }

@@ -68,6 +68,23 @@ From *Confessions of the Pricing Man* (Hermann Simon):
 - With costs, `tariff plans` adds each kind of buyer's yearly margin under each plan, metered use costed by `costs.meters`. The `buyerMargin` check fails a plan that serves the buyer who chooses it at a loss, which is the flat-rate risk.
 - The `thresholds` check fails a price just over a psychological threshold: a change of the left digit (1010, 2050) or one in `thresholds.values`, within `thresholds.tolerance` (3%).
 
+## Demand and the best price
+
+An option's `demand` is a price-response curve: its yearly volume at a price (VAT included):
+- `linear`: `a − b·p`;
+- `elasticity`: `scale · p^(−elasticity)`;
+- `logit`: `market / (1 + e^(steepness·(p − midpoint)))`, an S-curve of willingness to pay;
+- `gutenberg`: `a − b·p − c·sinh(k·(p − reference))`, Simon's double-kinked curve, flat in a band around the reference price and steep outside it.
+
+Give `points` (estimates: at this price, this volume a year) and the curve is fitted to them by least squares. Give `parameters` without points to use them as they are.
+
+`tariff demand` shows, per option:
+- the fitted curve and its error;
+- now, the profit-maximising price, and the best price the menu's rounding allows, each with volume, margin per sale (price excluding VAT minus the cost formula at that price), profit and elasticity;
+- the gain against now, and a profit curve around the best.
+
+By default the search stays within the estimates (10% beyond either end), because a fitted curve says little outside them. `--range` widens it, and a best price at the edge is flagged. Without costs it maximises revenue. The sweep adds a profit column with `--sort profit`, which optimises a whole ladder. Options are treated as independent: buyers moving between packages (cannibalisation) is not modelled. See [Examples/demand.frame](Examples/demand.frame).
+
 ## Menus by name
 
 A menu can be named instead of given as a path: `tariff show pakketten` looks for `pakketten.frame` (or `.json`) in `.config/tariff/menus/` of every root that Frame's `Roots` reads: your home first, then each shared root in `~/.config/roots.frame`. So a team's synced folder can hold shared menus, and a private copy shadows a shared one. `tariff menus` lists them per root, along with iCloud files that aren't downloaded and sync conflict copies.
@@ -90,6 +107,8 @@ tariff show Examples/ladder.frame --set km=40
 tariff explain Examples/ladder.frame --pick medium
 tariff plans Examples/membership.frame
 tariff levers Examples/membership.frame
+tariff demand Examples/demand.frame
+tariff sweep Examples/demand.frame --range start=790..1290/50 --range step=300..700/50 --sort profit
 tariff explain Examples/membership.frame --pick verder --plan card25
 ```
 

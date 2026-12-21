@@ -60,6 +60,8 @@ public struct Candidate: Sendable, Equatable {
     public let diagnostics: [Diagnostic]
     /// The menu's own parameters (after its pins).
     public let isCentre: Bool
+    /// The year's profit of the options with a demand; nil without demands.
+    public let profit: Double?
 
     public var prices: [Double] { analysis.rows.map(\.price) }
     public var failures: [Diagnostic] { diagnostics.filter { $0.severity == .failure } }
@@ -105,8 +107,15 @@ extension Menu {
             if valid, diagnostics.contains(where: { $0.severity == .failure }) { continue }
             let parameters = Dictionary(uniqueKeysWithValues: schedule.kind.parameterNames.map { ($0, swept.value($0)) })
             let isCentre = schedule.kind.parameterNames.allSatisfy { abs(swept.value($0) - centre.value($0)) < 1e-9 }
-            candidates.append(Candidate(parameters: parameters, analysis: analysis, diagnostics: diagnostics, isCentre: isCentre))
+            candidates.append(Candidate(parameters: parameters, analysis: analysis, diagnostics: diagnostics, isCentre: isCentre, profit: try menu.demandProfit()))
         }
-        return candidates
+        // Rounding can land several grid points on the same prices: keep one
+        // row per set of prices, the menu's own when it is among them.
+        let centres = Set(candidates.filter(\.isCentre).map(\.prices))
+        var seen: Set<[Double]> = []
+        return candidates.filter { candidate in
+            if centres.contains(candidate.prices), !candidate.isCentre { return false }
+            return seen.insert(candidate.prices).inserted
+        }
     }
 }
