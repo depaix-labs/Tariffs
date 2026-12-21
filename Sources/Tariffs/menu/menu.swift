@@ -24,6 +24,8 @@ public struct Menu: Codable, Sendable, Equatable {
     public var tables: [Table]
     /// Past prices, for fitting parameters to them.
     public var observations: [Observation]
+    /// What options cost to deliver: margins, contribution per hour, a margin floor.
+    public var costs: Costs?
 
     public init(
         name: String,
@@ -39,7 +41,8 @@ public struct Menu: Codable, Sendable, Equatable {
         variants: [Variant] = [],
         parameters: [String: Double] = [:],
         tables: [Table] = [],
-        observations: [Observation] = []
+        observations: [Observation] = [],
+        costs: Costs? = nil
     ) {
         self.name = name
         self.unit = unit
@@ -55,11 +58,12 @@ public struct Menu: Codable, Sendable, Equatable {
         self.parameters = parameters
         self.tables = tables
         self.observations = observations
+        self.costs = costs
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
-        case parameters, tables, observations
+        case parameters, tables, observations, costs
     }
 
     public init(
@@ -80,7 +84,8 @@ public struct Menu: Codable, Sendable, Equatable {
             variants: try container.decodeIfPresent([Variant].self, forKey: .variants) ?? [],
             parameters: try container.decodeIfPresent([String: Double].self, forKey: .parameters) ?? [:],
             tables: try container.decodeIfPresent([Table].self, forKey: .tables) ?? [],
-            observations: try container.decodeIfPresent([Observation].self, forKey: .observations) ?? []
+            observations: try container.decodeIfPresent([Observation].self, forKey: .observations) ?? [],
+            costs: try container.decodeIfPresent(Costs.self, forKey: .costs)
         )
     }
 

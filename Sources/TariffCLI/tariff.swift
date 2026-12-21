@@ -50,7 +50,7 @@ enum ShowCommand: BoundArgumentCommand {
         }
         print("")
         let analysis = Analysis(priced, measure: menu.schedule?.on ?? menu.unit, tax: menu.tax, terms: menu.terms)
-        render.table(analysis).forEach { print($0) }
+        render.table(analysis, margins: try menu.margins()).forEach { print($0) }
         if let summary = render.summary(analysis) {
             print("")
             print("  " + summary)
@@ -283,11 +283,21 @@ enum ExplainCommand: BoundArgumentCommand {
         for applied in quote.surcharges {
             print("  \(applied.surcharge.name): \(render.money(applied.before)) → \(render.money(applied.after))")
         }
+        if let margin = quote.margin {
+            print("")
+            render.steps(margin.steps).forEach { print($0) }
+        }
         print("")
         var total = "total \(render.money(quote.total))"
         if let excluding = quote.excludingTax { total += " (excl. \(render.money(excluding)))" }
         if let count = quote.instalments { total += ", \(count) × \(render.money(quote.total / Double(count)))" }
         print(total)
+        if let margin = quote.margin {
+            var line = "margin \(render.money(margin.margin)) (\(render.percent(margin.share)) of \(render.money(margin.priceExcludingTax)))"
+            if let perHour = margin.perHour { line += ", \(render.money(perHour)) an hour" }
+            if let floor = margin.floor { line += "; floor \(render.money(floor))" + (margin.price + 0.5 < floor ? " ✗ under it" : "") }
+            print(line)
+        }
     }
 }
 

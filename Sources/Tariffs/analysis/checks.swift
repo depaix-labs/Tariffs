@@ -11,6 +11,8 @@ public enum Check: String, Sendable, Codable, CaseIterable {
     case unevenSteps
     /// Every scheduled price ends in the asked digits.
     case ending
+    /// Every price leaves the menu's target margin after costs.
+    case marginFloor
 }
 
 public struct Diagnostic: Sendable, Equatable, CustomStringConvertible {
@@ -52,6 +54,19 @@ extension Menu {
         let priced = node.children.filter { $0.price != nil }
         if node.option.choice == .one, priced.count >= 2 {
             diagnostics += Self.row(priced, measure: measure, checks: checks, ending: ending, schedule: node.option.schedule)
+        }
+        if checks.contains(.marginFloor), let target = costs?.margin {
+            for option in priced {
+                guard let margin = try margin(price: option.price ?? 0, values: Self.measureValues(option.option)) else { continue }
+                if margin.share + 1e-9 < target {
+                    diagnostics.append(Diagnostic(
+                        severity: .failure,
+                        check: .marginFloor,
+                        path: option.path,
+                        message: "\(option.name) keeps \(Int((margin.share * 100).rounded()))% after costs of \(margin.cost.rounded().plain), under \(Int((target * 100).rounded()))%; the floor is \((margin.floor ?? 0).rounded().plain)"
+                    ))
+                }
+            }
         }
         for child in node.children {
             try walk(child, measure: measure, checks: checks, ending: ending, into: &diagnostics)

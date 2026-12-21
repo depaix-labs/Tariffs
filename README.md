@@ -41,6 +41,18 @@ blocks(sessions, 3, 300, 4, 250, 200)
 
 See [Examples/value.frame](Examples/value.frame).
 
+## Costs
+
+```
+let costs = .{
+    .formula = "hourRate * (prepHours + sessions * hoursPerSession) + sessions * (2 * km / speed * hourRate + 2 * km * perKm)",
+    .hours = "prepHours + sessions * (hoursPerSession + 2 * km / speed)",
+    .margin = 0.35,
+};
+```
+
+Cost and hours are formulas over the same names as prices, plus `price` and `priceExcludingTax` (for fees on the price). `tariff show` adds cost, margin, its share of the price excluding VAT, the margin per hour and the floor price (the price that keeps `margin`, VAT added). The `marginFloor` check fails any price under its floor. A quote carries its margin, and `explain` traces it. `--set km=40` moves a parameter for one run.
+
 Menus are `Codable`: a frame file (bindings are the menu's fields) or JSON. See [Examples/ladder.frame](Examples/ladder.frame).
 
 ## tariff
@@ -56,6 +68,8 @@ tariff check Examples/ladder.frame --ending 90
 tariff variants Examples/ladder.frame
 tariff explain Examples/value.frame --option programme --pick separation:level=severe,outcomes=2 --pick pulling:level=noticeable,outcomes=2 --input km=10
 tariff fit Examples/value.frame --param base --param overlap
+tariff show Examples/ladder.frame --set km=40
+tariff explain Examples/ladder.frame --pick medium
 ```
 
 Flags change the menu after its variant: `--set` a parameter, `--pin` (replaces the menu's pins), `--keep` a parameter from the pins, `--round` a solved parameter, `--kind`, `--units`, `--names`, `--measure`, `--vat`, `--instalments`.

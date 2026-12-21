@@ -205,3 +205,42 @@ let valueFileFlow = TestFlow(
     try Expect.equal(try JSONDecoder().decode(Menu.self, from: json), menu, "JSON round trip with formulas and observations")
     return []
 }
+
+let costsFlow = TestFlow(
+    "tariffs.costs",
+    title: "costs per option: margin, share, contribution per hour, the floor price; the margin floor check; quotes carry them",
+    tags: ["tariffs", "costs"]
+) {
+    var menu = ladder()
+    menu.tax = Tax(rate: 21)
+    menu.parameters = ["hourRate": 60, "prep": 2, "perSession": 1.5]
+    menu.costs = Costs(
+        formula: try Formula("hourRate * (prep + sessions * perSession) + 0.02 * price"),
+        hours: try Formula("prep + sessions * perSession"),
+        margin: 0.5
+    )
+    let margins = try menu.margins().map { try Expect.notNil($0, "a margin") }
+    // Small: 60 · (2 + 4.5) = 390, plus 2% of 990 = 19.8.
+    try near(margins[0].cost, 409.8, "cost with a fee on the price")
+    try near(margins[0].priceExcludingTax, 990 / 1.21, "excluding VAT")
+    try near(margins[0].margin, 990 / 1.21 - 409.8, "margin")
+    try near(margins[0].perHour, (990 / 1.21 - 409.8) / 6.5, "per hour")
+    try near(margins[0].floor, 409.8 / 0.5 * 1.21, "floor: cost / (1 − margin), VAT added")
+    let failures = try menu.diagnose([.marginFloor])
+    try Expect.equal(failures.map(\.path), [["small"]], "small keeps under half: \(failures.map(\.message))")
+
+    menu.costs?.margin = 0.4
+    try Expect.equal(try menu.diagnose([.marginFloor]), [], "every option keeps 40%")
+    let quote = try menu.quote(Selection(picks: [Pick(id: "large")]))
+    try near(quote.margin?.cost, 60 * (2 + 10.5) + 0.02 * 1990, "a quote carries its cost")
+    try Expect.equal(quote.margin?.steps.count, 2, "cost and hours steps")
+
+    let value = try valueMenu()
+    var priced = value
+    priced.costs = Costs(formula: try Formula("count() * 400 + lookup(travel, km)"))
+    let worked = try priced.quote(workedExample)
+    try near(worked.margin?.cost, 800, "a cost formula reads the picks and inputs")
+    try Expect.equal(value.costs, nil, "no costs, no margin")
+    try Expect.equal(try value.quote(workedExample).margin, nil, "no margin without costs")
+    return []
+}

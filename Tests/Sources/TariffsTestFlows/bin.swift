@@ -30,6 +30,7 @@ enum TariffsFlowSuite: TestFlowRegistry {
         quoteFlow,
         fitParametersFlow,
         valueFileFlow,
+        costsFlow,
     ]
 }
 

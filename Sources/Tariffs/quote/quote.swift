@@ -151,6 +151,8 @@ public struct Quote: Sendable, Equatable {
     public let steps: [Step]
     public let excludingTax: Double?
     public let instalments: Int?
+    /// Costs against the total, when the menu has costs.
+    public let margin: Margin?
 }
 
 extension Menu {
@@ -236,6 +238,14 @@ extension Menu {
             }
         }
 
+        // Costs read the selection's names; a single pick (a package from a
+        // ladder) adds its measures and inputs.
+        var costValues = topValues
+        if picked.count == 1, let only = picked.first {
+            for (name, value) in Self.measureValues(only.option) { costValues[name] = value }
+            for (name, value) in only.inputs { costValues[name] = (value, "input for \(only.option.name)") }
+        }
+
         var total = base + added.map(\.price).reduce(0, +)
         var applied: [Quote.Applied] = []
         for id in selection.surcharges {
@@ -253,7 +263,8 @@ extension Menu {
             total: total,
             steps: steps,
             excludingTax: tax?.excluding(total),
-            instalments: terms?.count(for: total)
+            instalments: terms?.count(for: total),
+            margin: try margin(price: total, values: costValues, children: children, exact: exact)
         )
     }
 }

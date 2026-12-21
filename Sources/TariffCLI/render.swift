@@ -76,7 +76,8 @@ struct Render {
     }
 
     func table(
-        _ analysis: Analysis
+        _ analysis: Analysis,
+        margins: [Margin?] = []
     ) -> [String] {
         let unit = analysis.measure ?? "units"
         let instalments = analysis.rows.first?.instalments
@@ -101,6 +102,16 @@ struct Render {
                 guard let count = row.instalments, let each = row.instalment else { return "" }
                 return header == "terms" ? "\(count)×\(money(each))" : money(each)
             }))
+        }
+        if margins.contains(where: { $0 != nil }) {
+            let margin = { (index: Int) in index < margins.count ? margins[index] : nil }
+            columns += [
+                ("cost", false, analysis.rows.indices.map { margin($0).map { money($0.cost) } ?? "" }),
+                ("margin", false, analysis.rows.indices.map { margin($0).map { money($0.margin) } ?? "" }),
+                ("%", false, analysis.rows.indices.map { margin($0).map { percent($0.share) } ?? "" }),
+                ("/hour", false, analysis.rows.indices.map { margin($0)?.perHour.map(money) ?? "" }),
+                ("floor", false, analysis.rows.indices.map { margin($0)?.floor.map(money) ?? "" }),
+            ]
         }
         columns = columns.filter { column in column.cells.contains { !$0.isEmpty } || column.header == "option" }
         let widths = columns.map { column in max(column.header.count, column.cells.map(\.count).max() ?? 0) }
@@ -158,7 +169,8 @@ struct Render {
     func decimal(
         _ value: Double
     ) -> String {
-        Swift.abs(value) >= 100 ? String(format: "%.1f", value) : String(format: "%.4g", value)
+        if value == value.rounded(), Swift.abs(value) < 1e12 { return String(Int(value)) }
+        return Swift.abs(value) >= 100 ? String(format: "%.1f", value) : String(format: "%.4g", value)
     }
 
     /// The steps as an indented tree: label, value, and where it came from.
@@ -169,7 +181,12 @@ struct Render {
         var lines: [String] = []
         for step in steps {
             let value: String = switch step.value {
-            case .number(let number): Swift.abs(number) >= 50 ? money(number) : decimal(number)
+            // A name read from a parameter, measure or input is a plain
+            // number unless it is a price; computed steps are amounts.
+            case .number(let number):
+                step.note != nil && step.steps.isEmpty && step.label != "price" && step.label != "priceExcludingTax"
+                    ? decimal(number)
+                    : Swift.abs(number) >= 50 ? money(number) : decimal(number)
             case .text(let text): text
             }
             let indent = String(repeating: "  ", count: depth)
