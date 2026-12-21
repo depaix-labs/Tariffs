@@ -15,6 +15,7 @@ enum TariffCommand: ArgumentCommand {
         ExplainCommand.self,
         FitCommand.self,
         PlansCommand.self,
+        MenusCommand.self,
     ]
 }
 
@@ -24,7 +25,7 @@ enum ShowCommand: BoundArgumentCommand {
     static let name = "show"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -81,7 +82,7 @@ enum SweepCommand: BoundArgumentCommand {
     static let name = "sweep"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -169,7 +170,7 @@ enum CheckCommand: BoundArgumentCommand {
     static let name = "check"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -204,7 +205,7 @@ enum VariantsCommand: BoundArgumentCommand {
     static let name = "variants"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -232,7 +233,7 @@ enum ExplainCommand: BoundArgumentCommand {
     static let name = "explain"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -314,7 +315,7 @@ enum FitCommand: BoundArgumentCommand {
     static let name = "fit"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -368,7 +369,7 @@ enum PlansCommand: BoundArgumentCommand {
     static let name = "plans"
 
     struct Options: ArgumentGroup, Sendable {
-        @Arg("menu", help: "a menu file, frame or JSON", default: "")
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
         var path: String
 
         var file: String? { path.isEmpty ? nil : path }
@@ -428,6 +429,29 @@ enum PlansCommand: BoundArgumentCommand {
             render.grid(table).forEach { print($0) }
             print("")
             print("a year: the fee, purchases after the discount, and metered use beyond the allowance; ✗ = use the plan doesn't allow")
+        }
+    }
+}
+
+/// `tariff menus`: the menus every root holds, private first.
+enum MenusCommand: BoundArgumentCommand {
+    static let name = "menus"
+
+    struct Options: ArgumentGroup, Sendable {
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        for entry in MenuFile.list() {
+            print("\(entry.root.name)  \(entry.folder.path)")
+            if entry.menus.isEmpty { print("  (none)") }
+            for menu in entry.menus {
+                print("  " + menu.replacingOccurrences(of: ".frame", with: ""))
+            }
+            for issue in entry.issues { print("  ! " + issue) }
         }
     }
 }

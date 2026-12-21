@@ -61,9 +61,14 @@ Memberships the BahnCard way: a fee per month, quarter or year buys a discount (
 
 `profiles` are kinds of buyer: what they buy and use in a year, and the plan they should find cheapest. `tariff plans` shows each plan's fee per year, its break-even spend, where a deeper discount overtakes a lighter one, and every profile's yearly cost under every plan. The `selfSelection` check fails when a profile would choose another plan than the one meant for it. A quote with `--plan` applies the discount after surcharges. See [Examples/membership.frame](Examples/membership.frame).
 
+## Menus by name
+
+A menu can be named instead of given as a path: `tariff show pakketten` looks for `pakketten.frame` (or `.json`) in `.config/tariff/menus/` of every root that Frame's `Roots` reads: your home first, then each shared root in `~/.config/roots.frame`. So a team's synced folder can hold shared menus, and a private copy shadows a shared one. `tariff menus` lists them per root, along with iCloud files that aren't downloaded and sync conflict copies.
+
 ## tariff
 
 ```
+tariff menus
 tariff show Examples/ladder.frame
 tariff show Examples/ladder.frame --variant discount
 tariff show Examples/ladder.frame --pin small=290/unit --pin large=250/unit --round step=50

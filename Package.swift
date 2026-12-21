@@ -25,6 +25,7 @@ let package = Package(
         .package(url: "https://github.com/lco-langs/Frame.git", branch: "master"),
         .package(url: "https://github.com/swift-lco/Arguments.git", branch: "master"),
         .package(url: "https://github.com/swift-lco/Readers.git", branch: "master"),
+        .package(url: "https://github.com/swift-lco/IO.git", branch: "master"),
     ],
     targets: [
         .target(
@@ -35,6 +36,8 @@ let package = Package(
             dependencies: [
                 "Tariffs",
                 .product(name: "Frame", package: "Frame"),
+                .product(name: "Roots", package: "Frame"),
+                .product(name: "IO", package: "IO"),
                 .product(name: "Arguments", package: "Arguments"),
                 .product(name: "Readers", package: "Readers"),
             ]

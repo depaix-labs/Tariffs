@@ -2,4 +2,9 @@ import Executable;
 
 let package: Package = .{
     .deploy = .{ .products = ["tariff"] },
+    .distribute = .{
+        .products = ["tariff"],
+        .summary = "Price menus: ladders, formulas, memberships, margins and checks",
+        .links = .{ .short = "tariff" },
+    },
 };
