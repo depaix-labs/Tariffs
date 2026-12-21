@@ -117,6 +117,9 @@ public struct MarketReport: Sendable, Equatable {
     public let roundedProfit: Double?
     public let nowProfit: Double
     public let costed: Bool
+    /// Options whose best price (together) sits at an end of its search range:
+    /// profit keeps rising past it, so widen the spread or doubt the inputs.
+    public let atEdge: [String]
 }
 
 extension Menu {
@@ -351,6 +354,11 @@ extension Menu {
             }
         }
 
+        let atEdge = ids.filter { id in
+            guard let range = bounds[id], let price = together[id] else { return false }
+            let tolerance = (range.upperBound - range.lowerBound) * 0.005
+            return price <= range.lowerBound + tolerance || price >= range.upperBound - tolerance
+        }
         return MarketReport(
             market: market,
             fitError: error,
@@ -364,7 +372,8 @@ extension Menu {
             rounded: rounded,
             roundedProfit: roundedProfit,
             nowProfit: nowProfit,
-            costed: costs != nil
+            costed: costs != nil,
+            atEdge: atEdge
         )
     }
 }

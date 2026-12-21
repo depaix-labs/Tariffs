@@ -723,6 +723,9 @@ enum MarketCommand: BoundArgumentCommand {
         if lost > 0.5 {
             print("  pricing each alone and ignoring the cannibalisation costs \(render.money(lost)) a year against pricing them together.")
         }
-        if !report.costed { print("  (the menu has no costs: these maximise revenue excluding VAT)") }
+        if !report.atEdge.isEmpty {
+            print("  ! at the edge of the search (±\(render.percent(options.spread))): \(report.atEdge.map { names[$0] ?? $0 }.joined(separator: ", ")); profit keeps rising past it, so widen --spread or doubt the inputs")
+        }
+        if !report.costed { print("  (the menu has no costs: these maximise revenue excluding VAT; without a cost per session every package tends to one price)") }
     }
 }
