@@ -15,6 +15,7 @@ enum TariffCommand: ArgumentCommand {
         ExplainCommand.self,
         FitCommand.self,
         PlansCommand.self,
+        LeversCommand.self,
         MenusCommand.self,
     ]
 }
@@ -429,6 +430,22 @@ enum PlansCommand: BoundArgumentCommand {
             render.grid(table).forEach { print($0) }
             print("")
             print("a year: the fee, purchases after the discount, and metered use beyond the allowance; ✗ = use the plan doesn't allow")
+            if menu.costs != nil {
+                print("")
+                var margins: [[String]] = [["margin a year", "no plan"] + menu.plans.map(\.name)]
+                for row in comparison.rows {
+                    let cells = try row.costs.map { cost -> String in
+                        guard let margin = try menu.buyerMargin(row.profile, plan: cost.plan) else { return "" }
+                        guard margin.fits else { return "✗" }
+                        let text = render.money(margin.margin)
+                        return cost.id == row.cheapest?.id ? text + " ←" : text
+                    }
+                    margins.append([row.profile.name] + cells)
+                }
+                render.grid(margins).forEach { print($0) }
+                print("")
+                print("margin: revenue excluding VAT minus the cost of the purchases and of the metered use; ← the plan they would choose")
+            }
         }
     }
 }
@@ -452,6 +469,75 @@ enum MenusCommand: BoundArgumentCommand {
                 print("  " + menu.replacingOccurrences(of: ".frame", with: ""))
             }
             for issue in entry.issues { print("  ! " + issue) }
+        }
+    }
+}
+
+/// `tariff levers menu`: what 1% on price, volume and costs does to a year's
+/// profit, and the volume a price change needs to keep it.
+enum LeversCommand: BoundArgumentCommand {
+    static let name = "levers"
+
+    struct Options: ArgumentGroup, Sendable {
+        @Arg("menu", help: "a menu: a name in the roots (tariff menus) or a file, frame or JSON", default: "")
+        var path: String
+
+        var file: String? { path.isEmpty ? nil : path }
+
+        @Group("menu")
+        var flags: MenuFlags
+
+        @Opt("percent", default: 1, help: "the size of each lever's move, in percent")
+        var percent: Double
+
+        init() {}
+    }
+
+    static func run(
+        _ options: Options,
+        invocation: ParsedInvocation
+    ) async throws {
+        let (menu, notes) = try options.flags.menu(file: options.file)
+        notes.forEach { print($0) }
+        let levers = try menu.levers()
+        let render = Render(menu: menu)
+
+        var lines: [[String]] = [["buyer", "a year", "plan", "revenue", "cost", "margin"]]
+        for line in levers.lines {
+            lines.append([
+                line.profile.name,
+                "×" + render.number(line.profile.count),
+                line.plan?.name ?? "no plan",
+                render.money(line.revenue * line.profile.count),
+                render.money(line.cost * line.profile.count),
+                render.money(line.margin * line.profile.count),
+            ])
+        }
+        render.grid(lines).forEach { print($0) }
+        print("")
+        print("revenue \(render.money(levers.revenue)) − variable \(render.money(levers.variable)) − fixed \(render.money(levers.fixed)) = profit \(render.money(levers.profit)) (contribution \(render.percent(levers.marginShare)) of revenue, excl. VAT)")
+        print("")
+        let size = render.number(options.percent)
+        let labels: [(Levers.Lever, String)] = [
+            (.price, "price +\(size)%"),
+            (.volume, "volume +\(size)%"),
+            (.variableCost, "variable cost −\(size)%"),
+            (.fixedCost, "fixed cost −\(size)%"),
+        ]
+        var table: [[String]] = [["lever", "profit", "of profit"]]
+        for (lever, label) in labels {
+            table.append([
+                label,
+                "+" + render.money(levers.change(lever, by: options.percent)),
+                levers.relativeChange(lever, by: options.percent).map { render.percent($0, signed: true) } ?? "",
+            ])
+        }
+        render.grid(table).forEach { print($0) }
+        print("")
+        print("to keep contribution after a price change, volume must move by:")
+        for change in [-20.0, -10, -5, 5, 10, 20] {
+            let needed = Levers.volumeToOffset(priceChange: change / 100, margin: levers.marginShare)
+            print("  price \(change > 0 ? "+" : "")\(render.number(change))%  →  volume " + (needed.map { render.percent($0, signed: true) } ?? "can't: the cut exceeds the margin"))
         }
     }
 }

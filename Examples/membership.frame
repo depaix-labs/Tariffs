@@ -4,12 +4,13 @@
 // tariff plans Examples/membership.frame
 // tariff explain Examples/membership.frame --pick verder --plan card25
 // tariff check Examples/membership.frame
+// tariff levers Examples/membership.frame
 
 let name = "Training and membership";
 let unit = "sessions";
 
 let options = [
-    .{ .id = "evaluation", .name = "Evaluation", .price = 150, .tags = ["sessions"] },
+    .{ .id = "evaluation", .name = "Evaluation", .price = 150, .tags = ["sessions"], .measures = .{ .hours = 1.5 } },
     .{ .id = "session", .name = "Single session", .price = 350, .tags = ["sessions"], .measures = .{ .sessions = 1 } },
     .{ .id = "start", .name = "Start", .tags = ["sessions"], .measures = .{ .sessions = 3 } },
     .{ .id = "verder", .name = "Verder", .tags = ["sessions"], .measures = .{ .sessions = 5 } },
@@ -18,6 +19,17 @@ let options = [
 
 // The schedule prices the three packages; the evaluation and the single session have their own price.
 let schedule = .{ .kind = .arithmetic, .parameters = .{ .start = 990, .step = 500 }, .rows = ["start", "verder", "grondig"] };
+
+// Delivering: trainer hours (a session with travel and preparation is about two; the evaluation has its own),
+// a payment fee on the price, a year's fixed costs, and what one harness run costs to serve.
+// `sessions` and `hours` here are defaults for options without that measure.
+let parameters = .{ .hourRate = 45, .hoursPerSession = 2, .paymentFee = 0.015, .sessions = 0, .hours = 0 };
+let tax = .{ .rate = 21 };
+let costs = .{
+    .formula = "hourRate * (hoursPerSession * sessions + hours) + paymentFee * price",
+    .fixed = 30000,
+    .meters = .{ .harness = 0.03 },
+};
 
 let plans = [
     .{
@@ -42,8 +54,8 @@ let plans = [
 ];
 
 let profiles = [
-    .{ .id = "reader", .name = "Reader", .usage = .{ .harness = 300 }, .expects = "monthly" },
-    .{ .id = "evaluation", .name = "Evaluation only", .purchases = [.{ .picks = [.{ .id = "evaluation" }] }], .expects = "none" },
-    .{ .id = "programme", .name = "One programme", .purchases = [.{ .picks = [.{ .id = "verder" }] }], .usage = .{ .harness = 100 }, .expects = "card25" },
-    .{ .id = "heavy", .name = "Two big programmes", .purchases = [.{ .picks = [.{ .id = "grondig" }], .perYear = 2 }], .usage = .{ .harness = 1000 }, .expects = "card50" },
+    .{ .id = "reader", .name = "Reader", .usage = .{ .harness = 300 }, .expects = "monthly", .count = 200 },
+    .{ .id = "evaluation", .name = "Evaluation only", .purchases = [.{ .picks = [.{ .id = "evaluation" }] }], .expects = "none", .count = 60 },
+    .{ .id = "programme", .name = "One programme", .purchases = [.{ .picks = [.{ .id = "verder" }] }], .usage = .{ .harness = 100 }, .expects = "card25", .count = 40 },
+    .{ .id = "heavy", .name = "Two big programmes", .purchases = [.{ .picks = [.{ .id = "grondig" }], .perYear = 2 }], .usage = .{ .harness = 1000 }, .expects = "card50", .count = 8 },
 ];

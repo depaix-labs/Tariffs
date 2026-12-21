@@ -33,6 +33,8 @@ public struct Menu: Codable, Sendable, Equatable {
     /// Metered use without a plan, price per unit by meter; a meter left out
     /// is for members only.
     public var meters: [String: Double]
+    /// Psychological price thresholds the `thresholds` check holds prices to.
+    public var thresholds: Thresholds?
 
     public init(
         name: String,
@@ -52,7 +54,8 @@ public struct Menu: Codable, Sendable, Equatable {
         costs: Costs? = nil,
         plans: [Plan] = [],
         profiles: [Profile] = [],
-        meters: [String: Double] = [:]
+        meters: [String: Double] = [:],
+        thresholds: Thresholds? = nil
     ) {
         self.name = name
         self.unit = unit
@@ -72,11 +75,12 @@ public struct Menu: Codable, Sendable, Equatable {
         self.plans = plans
         self.profiles = profiles
         self.meters = meters
+        self.thresholds = thresholds
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
-        case parameters, tables, observations, costs, plans, profiles, meters
+        case parameters, tables, observations, costs, plans, profiles, meters, thresholds
     }
 
     public init(
@@ -101,7 +105,8 @@ public struct Menu: Codable, Sendable, Equatable {
             costs: try container.decodeIfPresent(Costs.self, forKey: .costs),
             plans: try container.decodeIfPresent([Plan].self, forKey: .plans) ?? [],
             profiles: try container.decodeIfPresent([Profile].self, forKey: .profiles) ?? [],
-            meters: try container.decodeIfPresent([String: Double].self, forKey: .meters) ?? [:]
+            meters: try container.decodeIfPresent([String: Double].self, forKey: .meters) ?? [:],
+            thresholds: try container.decodeIfPresent(Thresholds.self, forKey: .thresholds)
         )
     }
 

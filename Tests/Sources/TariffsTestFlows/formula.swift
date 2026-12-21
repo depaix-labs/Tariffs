@@ -303,3 +303,60 @@ let plansFlow = TestFlow(
     try Expect.equal(try file.analysis().rows.map(\.price), [150, 350, 990, 1490, 1990], "the schedule prices only its rows")
     return [.field("crossing", "\(crossing.spend)")]
 }
+
+let leversFlow = TestFlow(
+    "tariffs.levers",
+    title: "profit levers over the profiles, the volume a price change needs, buyer margins and the flat-rate loss, price thresholds",
+    tags: ["tariffs", "levers"]
+) {
+    // Simon's examples: at a 20% margin a 10% cut needs +100% volume; at 10%, +2% price is +20% profit.
+    try near(Levers.volumeToOffset(priceChange: -0.10, margin: 0.20), 1.0, "a 10% cut at 20% margin")
+    try near(Levers.volumeToOffset(priceChange: 0.10, margin: 0.20), -1.0 / 3, "a 10% rise at 20% margin")
+    try Expect.equal(Levers.volumeToOffset(priceChange: -0.25, margin: 0.20), nil, "a cut past the margin")
+    let simple = Levers(lines: [], revenue: 1000, variable: 600, fixed: 300)
+    try near(simple.profit, 100, "profit")
+    try near(simple.relativeChange(.price, by: 2), 0.2, "+2% price is +20% profit at a 10% margin")
+    try near(simple.change(.volume, by: 2), 8, "+2% volume moves contribution only")
+    try near(simple.change(.variableCost), 6, "−1% variable cost")
+    try near(simple.change(.fixedCost), 3, "−1% fixed cost")
+
+    var menu = ladder()
+    menu.tax = Tax(rate: 21)
+    menu.costs = Costs(formula: try Formula("200 * sessions"), fixed: 1000, meters: ["harness": 0.5])
+    menu.plans = [Plan(id: "flat", fee: 100, discount: 100, allowances: ["harness": Allowance(included: 10_000)])]
+    menu.profiles = [
+        Profile(id: "light", purchases: [.init(selection: Selection(picks: [Pick(id: "small")]))], count: 10),
+        Profile(id: "heavy", purchases: [.init(selection: Selection(picks: [Pick(id: "large")]), perYear: 2)], usage: ["harness": 2000], expects: "flat", count: 2),
+    ]
+    let levers = try menu.levers()
+    try near(levers.revenue, 10 * 990 / 1.21 + 2 * 100 / 1.21, "revenue: light buyers at list, heavy on the flat plan's fee")
+    try near(levers.variable, 10 * 600 + 2 * (2 * 1400 + 2000 * 0.5), "variable: sessions and metered use, counted")
+    try near(levers.fixed, 1000, "fixed")
+    let heavy = try Expect.notNil(try menu.buyerMargin(menu.profiles[1], plan: menu.plans[0]), "heavy on flat")
+    try Expect.true(heavy.margin < 0, "the flat rate loses on the heavy buyer: \(heavy.margin)")
+    let losses = try menu.diagnose([.buyerMargin])
+    // At a 100 flat fee the light buyer switches too, and is served at a loss as well.
+    try Expect.equal(losses.map(\.path), [["light"], ["heavy"]], "the losses are flagged")
+    menu.plans[0].fee = 5000
+    try Expect.equal(try menu.diagnose([.buyerMargin]), [], "a flat fee only the heavy buyer takes, covering them")
+    try Expect.throwsError("levers need costs") { _ = try ladder().levers() }
+
+    let thresholds = Thresholds()
+    try Expect.equal(thresholds.crossed(by: 1010), 1000, "just over 1000")
+    try Expect.equal(thresholds.crossed(by: 2050), 2000, "just over 2000 (2.5%)")
+    try Expect.equal(thresholds.crossed(by: 990), nil, "under")
+    try Expect.equal(thresholds.crossed(by: 1490), nil, "far from any")
+    try Expect.equal(Thresholds(values: [1500]).crossed(by: 1520), 1500, "an explicit threshold")
+    try Expect.equal(Thresholds(leftDigit: false).crossed(by: 1010), nil, "left digit off")
+    var over = ladder(Schedule(kind: .arithmetic, parameters: ["start": 1010, "step": 500]))
+    try Expect.equal(try over.diagnose([.thresholds]).map(\.path), [["small"], ["large"]], "1010 and 2010 are just over; 1510 is not")
+    over.thresholds = Thresholds(tolerance: 0.001)
+    try Expect.equal(try over.diagnose([.thresholds]).count, 0, "a tighter tolerance")
+
+    let url = packageRoot.appendingPathComponent("Examples/membership.frame")
+    let file = try Frame.decode(Menu.self, from: try TextFileReader(url).read().text, filePath: url.path)
+    let example = try file.levers()
+    try Expect.true(try Expect.notNil(example.relativeChange(.price), "price lever") > (try Expect.notNil(example.relativeChange(.volume), "volume lever")), "price beats volume")
+    try Expect.equal(try file.diagnose(), [], "the example passes every check")
+    return [.field("example profit", "\(example.profit.rounded())")]
+}

@@ -61,6 +61,13 @@ Memberships the BahnCard way: a fee per month, quarter or year buys a discount (
 
 `profiles` are kinds of buyer: what they buy and use in a year, and the plan they should find cheapest. `tariff plans` shows each plan's fee per year, its break-even spend, where a deeper discount overtakes a lighter one, and every profile's yearly cost under every plan. The `selfSelection` check fails when a profile would choose another plan than the one meant for it. A quote with `--plan` applies the discount after surcharges. See [Examples/membership.frame](Examples/membership.frame).
 
+## Levers, buyer margins, thresholds
+
+From *Confessions of the Pricing Man* (Hermann Simon):
+- `tariff levers` takes a year of revenue and cost from the `profiles` (each weighed by `count`, on the plan it `expects`), adds `costs.fixed`, and shows what 1% on price, volume, variable cost and fixed cost does to profit. Price is usually the strongest lever. It also shows the volume a price change needs to keep contribution, −Δp / (m + Δp): at a 20% margin a 10% cut needs +100% volume.
+- With costs, `tariff plans` adds each kind of buyer's yearly margin under each plan, metered use costed by `costs.meters`. The `buyerMargin` check fails a plan that serves the buyer who chooses it at a loss, which is the flat-rate risk.
+- The `thresholds` check fails a price just over a psychological threshold: a change of the left digit (1010, 2050) or one in `thresholds.values`, within `thresholds.tolerance` (3%).
+
 ## Menus by name
 
 A menu can be named instead of given as a path: `tariff show pakketten` looks for `pakketten.frame` (or `.json`) in `.config/tariff/menus/` of every root that Frame's `Roots` reads: your home first, then each shared root in `~/.config/roots.frame`. So a team's synced folder can hold shared menus, and a private copy shadows a shared one. `tariff menus` lists them per root, along with iCloud files that aren't downloaded and sync conflict copies.
@@ -82,6 +89,7 @@ tariff fit Examples/value.frame --param base --param overlap
 tariff show Examples/ladder.frame --set km=40
 tariff explain Examples/ladder.frame --pick medium
 tariff plans Examples/membership.frame
+tariff levers Examples/membership.frame
 tariff explain Examples/membership.frame --pick verder --plan card25
 ```
 

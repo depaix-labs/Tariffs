@@ -15,6 +15,10 @@ public enum Check: String, Sendable, Codable, CaseIterable {
     case marginFloor
     /// Every profile finds the plan it expects the cheapest.
     case selfSelection
+    /// No kind of buyer is served at a loss on the plan they would choose.
+    case buyerMargin
+    /// No price sits just over a psychological threshold (1010, 2050).
+    case thresholds
 }
 
 public struct Diagnostic: Sendable, Equatable, CustomStringConvertible {
@@ -42,6 +46,37 @@ extension Menu {
     ) throws -> [Diagnostic] {
         var diagnostics: [Diagnostic] = []
         try walk(try priced(), measure: schedule?.on ?? unit, checks: checks, ending: ending, into: &diagnostics)
+        if checks.contains(.thresholds) {
+            let thresholds = self.thresholds ?? Thresholds()
+            func visit(_ node: Priced) {
+                for child in node.children {
+                    if let price = child.price, let threshold = thresholds.crossed(by: price) {
+                        let share = Int(((price / threshold - 1) * 100).rounded())
+                        diagnostics.append(Diagnostic(
+                            severity: .failure,
+                            check: .thresholds,
+                            path: child.path,
+                            message: "\(child.name) at \(price.rounded().plain) is just over \(threshold.plain) (+\(share)%); a price under it reads a step lower"
+                        ))
+                    }
+                    visit(child)
+                }
+            }
+            visit(try priced())
+        }
+        if checks.contains(.buyerMargin), costs != nil, !profiles.isEmpty {
+            for row in try compare().rows {
+                guard let chosen = row.cheapest,
+                      let margin = try buyerMargin(row.profile, plan: chosen.plan),
+                      margin.margin < 0 else { continue }
+                diagnostics.append(Diagnostic(
+                    severity: .failure,
+                    check: .buyerMargin,
+                    path: [row.profile.id],
+                    message: "\(row.profile.name) on \(chosen.plan?.name ?? "no plan") brings \(margin.revenue.rounded().plain) a year and costs \(margin.cost.rounded().plain): a loss of \((-margin.margin).rounded().plain)"
+                ))
+            }
+        }
         if checks.contains(.selfSelection), !plans.isEmpty, profiles.contains(where: { $0.expects != nil }) {
             for row in try compare().rows where row.selfSelects == false {
                 let cheapest = row.cheapest.map { "\($0.plan?.name ?? "no plan") at \($0.total.rounded().plain) a year" } ?? "nothing that allows their use"

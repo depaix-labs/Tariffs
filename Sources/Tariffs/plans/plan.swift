@@ -162,19 +162,23 @@ public struct Profile: Codable, Sendable, Equatable {
     public var usage: [String: Double]
     /// The plan this buyer should find cheapest; `none` for no plan.
     public var expects: String?
+    /// How many buyers of this kind a year: weighs them in the levers.
+    public var count: Double
 
     public init(
         id: String,
         name: String? = nil,
         purchases: [Purchase] = [],
         usage: [String: Double] = [:],
-        expects: String? = nil
+        expects: String? = nil,
+        count: Double = 1
     ) {
         self.id = id
         self.name = name ?? id
         self.purchases = purchases
         self.usage = usage
         self.expects = expects
+        self.count = count
     }
 
     public init(
@@ -187,7 +191,8 @@ public struct Profile: Codable, Sendable, Equatable {
             name: try container.decodeIfPresent(String.self, forKey: .name),
             purchases: try container.decodeIfPresent([Purchase].self, forKey: .purchases) ?? [],
             usage: try container.decodeIfPresent([String: Double].self, forKey: .usage) ?? [:],
-            expects: try container.decodeIfPresent(String.self, forKey: .expects)
+            expects: try container.decodeIfPresent(String.self, forKey: .expects),
+            count: try container.decodeIfPresent(Double.self, forKey: .count) ?? 1
         )
     }
 }

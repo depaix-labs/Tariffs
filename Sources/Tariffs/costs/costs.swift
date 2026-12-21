@@ -8,15 +8,23 @@ public struct Costs: Codable, Sendable, Equatable {
     /// The least share of the price excluding tax that must remain after
     /// costs (0.35); the `marginFloor` check holds every price to it.
     public var margin: Double?
+    /// Costs that don't move with sales, per year (rent, insurance, salaries).
+    public var fixed: Double
+    /// What one unit of metered use costs to serve, by meter (`harness: 0.03`).
+    public var meters: [String: Double]
 
     public init(
         formula: Formula,
         hours: Formula? = nil,
-        margin: Double? = nil
+        margin: Double? = nil,
+        fixed: Double = 0,
+        meters: [String: Double] = [:]
     ) {
         self.formula = formula
         self.hours = hours
         self.margin = margin
+        self.fixed = fixed
+        self.meters = meters
     }
 
     public init(
@@ -26,7 +34,9 @@ public struct Costs: Codable, Sendable, Equatable {
         self.init(
             formula: try container.decode(Formula.self, forKey: .formula),
             hours: try container.decodeIfPresent(Formula.self, forKey: .hours),
-            margin: try container.decodeIfPresent(Double.self, forKey: .margin)
+            margin: try container.decodeIfPresent(Double.self, forKey: .margin),
+            fixed: try container.decodeIfPresent(Double.self, forKey: .fixed) ?? 0,
+            meters: try container.decodeIfPresent([String: Double].self, forKey: .meters) ?? [:]
         )
     }
 }

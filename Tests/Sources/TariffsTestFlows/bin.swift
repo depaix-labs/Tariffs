@@ -32,6 +32,7 @@ enum TariffsFlowSuite: TestFlowRegistry {
         valueFileFlow,
         costsFlow,
         plansFlow,
+        leversFlow,
     ]
 }
 
