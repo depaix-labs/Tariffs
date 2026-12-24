@@ -1,5 +1,6 @@
 import Arguments
 import Foundation
+import TariffMenus
 import Tariffs
 
 @main

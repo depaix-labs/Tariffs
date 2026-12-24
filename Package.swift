@@ -5,7 +5,8 @@ import PackageDescription
 /// Price menus of any shape: options with sub-options, schedules that set the
 /// slant (equal steps, fixed fee plus rate, quantity discount, equal ratios),
 /// pins that solve or fit a schedule, the analysis and consistency checks of a
-/// menu, and a sweep over its parameters. `tariff` is its CLI.
+/// menu, and a sweep over its parameters. `TariffMenus` finds and reads menus
+/// by name; `tariff` is the CLI.
 let package = Package(
     name: "Tariffs",
     platforms: [
@@ -15,6 +16,10 @@ let package = Package(
         .library(
             name: "Tariffs",
             targets: ["Tariffs"]
+        ),
+        .library(
+            name: "TariffMenus",
+            targets: ["TariffMenus"]
         ),
         .executable(
             name: "tariff",
@@ -31,15 +36,22 @@ let package = Package(
         .target(
             name: "Tariffs"
         ),
-        .executableTarget(
-            name: "TariffCLI",
+        .target(
+            name: "TariffMenus",
             dependencies: [
                 "Tariffs",
                 .product(name: "Frame", package: "Frame"),
                 .product(name: "Roots", package: "Frame"),
                 .product(name: "IO", package: "IO"),
-                .product(name: "Arguments", package: "Arguments"),
                 .product(name: "Readers", package: "Readers"),
+            ]
+        ),
+        .executableTarget(
+            name: "TariffCLI",
+            dependencies: [
+                "Tariffs",
+                "TariffMenus",
+                .product(name: "Arguments", package: "Arguments"),
             ]
         ),
     ]

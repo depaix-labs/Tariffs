@@ -11,18 +11,18 @@ import Tariffs
 /// A bare name (`pakketten`) is looked up in every root's
 /// `.config/tariff/menus/`, your home first, then the shared roots
 /// (`~/.config/roots.frame`), so a private copy shadows a shared one.
-enum MenuFile {
-    static let location = RootLocation([".config", "tariff", "menus"])
+public enum MenuFile {
+    public static let location = RootLocation([".config", "tariff", "menus"])
 
-    static func load(
+    public static func load(
         _ reference: String
     ) throws -> Menu {
         let url = try resolve(reference)
         let source: String
         do {
-            source = try TextFileReader(url).read().text
+            source = try read(url)
         } catch {
-            throw CLIError.unreadable(url.path, String(describing: error))
+            throw MenuFileError.unreadable(url.path, String(describing: error))
         }
         if url.pathExtension.lowercased() == "json" {
             return try JSONDecoder().decode(Menu.self, from: Data(source.utf8))
@@ -30,8 +30,27 @@ enum MenuFile {
         return try Frame.decode(Menu.self, from: source, filePath: url.path)
     }
 
+    /// Reads a file, fetching it first when iCloud keeps only a placeholder
+    /// here: such a file exists, but some processes get an error (EDEADLK)
+    /// instead of its content.
+    private static func read(
+        _ url: URL
+    ) throws -> String {
+        do {
+            return try TextFileReader(url).read().text
+        } catch {
+            guard FileManager.default.isUbiquitousItem(at: url) else { throw error }
+            try FileManager.default.startDownloadingUbiquitousItem(at: url)
+            for _ in 0..<40 {
+                Thread.sleep(forTimeInterval: 0.25)
+                if let text = try? TextFileReader(url).read().text { return text }
+            }
+            throw error
+        }
+    }
+
     /// A path as given, else a menu name through the roots.
-    static func resolve(
+    public static func resolve(
         _ reference: String
     ) throws -> URL {
         let expanded = (reference as NSString).expandingTildeInPath
@@ -51,9 +70,9 @@ enum MenuFile {
             }
         }
         if let first = evicted.first {
-            throw CLIError.unreadable(first.path, "not downloaded from iCloud; run brctl download '\(first.path)'")
+            throw MenuFileError.unreadable(first.path, "not downloaded from iCloud; run brctl download '\(first.path)'")
         }
-        throw CLIError.noSuchMenu(reference, roots.roots.map { $0.url(location).path })
+        throw MenuFileError.noSuchMenu(reference, roots.roots.map { $0.url(location).path })
     }
 
     private static func names(
@@ -65,7 +84,7 @@ enum MenuFile {
     }
 
     /// Every root's menus, private first.
-    static func list() -> [(root: Root, folder: URL, menus: [String], issues: [String])] {
+    public static func list() -> [(root: Root, folder: URL, menus: [String], issues: [String])] {
         let roots = Roots.load()
         return roots.roots.map { root in
             let folder = root.url(location)
@@ -76,4 +95,20 @@ enum MenuFile {
             return (root, folder, menus, RootFileIssues.scan(folder).descriptions)
         }
     }
+}
+
+public enum MenuFileError: Error, CustomStringConvertible, LocalizedError {
+    case unreadable(String, String)
+    case noSuchMenu(String, [String])
+
+    public var description: String {
+        switch self {
+        case .unreadable(let file, let reason):
+            "can't read \(file): \(reason)"
+        case .noSuchMenu(let name, let folders):
+            "no menu \(name) as a path or in \(folders.joined(separator: ", "))"
+        }
+    }
+
+    public var errorDescription: String? { description }
 }

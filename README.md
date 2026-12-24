@@ -104,6 +104,8 @@ An option's `value` is a formula for what it is worth to the buyer, in money. It
 
 A menu can be named instead of given as a path: `tariff show pakketten` looks for `pakketten.frame` (or `.json`) in `.config/tariff/menus/` of every root that Frame's `Roots` reads: your home first, then each shared root in `~/.config/roots.frame`. So a team's synced folder can hold shared menus, and a private copy shadows a shared one. `tariff menus` lists them per root, along with iCloud files that aren't downloaded and sync conflict copies.
 
+For another program, the `TariffMenus` product does the same: `MenuFile.load("pakketten")`, `MenuFile.list()`.
+
 ## tariff
 
 ```

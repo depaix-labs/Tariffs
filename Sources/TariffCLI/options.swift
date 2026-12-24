@@ -1,4 +1,5 @@
 import Arguments
+import TariffMenus
 import Tariffs
 
 /// The flags every command shares: which menu, and what to change about it.
@@ -125,7 +126,6 @@ enum CLIError: Error, CustomStringConvertible {
     case badNumber(String, String)
     case unreadable(String, String)
     case failed(Int)
-    case noSuchMenu(String, [String])
 
     var description: String {
         switch self {
@@ -137,8 +137,6 @@ enum CLIError: Error, CustomStringConvertible {
             "bad number in \(flag): \(text)"
         case .unreadable(let file, let reason):
             "can't read \(file): \(reason)"
-        case .noSuchMenu(let name, let folders):
-            "no menu \(name) as a path or in \(folders.joined(separator: ", "))"
         case .failed(let count):
             "\(count) check\(count == 1 ? "" : "s") failed"
         }
