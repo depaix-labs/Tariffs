@@ -42,6 +42,13 @@ let surcharges = [
     .{ .id = "complex", .name = "a complex case", .adjustment = .{ .kind = .percent, .amount = 25, .rounding = .{ .unit = 5 } } },
 ];
 
+// What a visit to the buyer adds, per zone; without an amount it is agreed each time.
+// tariff explain Examples/ladder.frame --option small --travel near --visits 2
+let travel = [
+    .{ .id = "near", .name = "Nearby", .perVisit = 40 },
+    .{ .id = "far", .name = "Further away" },
+];
+
 let variants = [
     .{ .id = "steep", .note = "entry and top pinned per session", .pins = [.{ .option = "small", .unitPrice = 290 }, .{ .option = "large", .unitPrice = 250 }], .round = .{ .step = 50 } },
     .{ .id = "medium-290", .note = "medium at 290 a session, step kept", .pins = [.{ .option = "medium", .unitPrice = 290 }] },

@@ -73,6 +73,10 @@ enum ShowCommand: BoundArgumentCommand {
                 print("with \(surcharge.name): " + prices.joined(separator: " / "))
             }
         }
+        if !menu.travel.isEmpty {
+            print("")
+            print("travel per visit: " + menu.travel.map { "\($0.name) \($0.perVisit.map(render.money) ?? "by agreement")" }.joined(separator: " / "))
+        }
         let diagnostics = try menu.diagnose()
         if !diagnostics.isEmpty {
             print("")
@@ -262,6 +266,12 @@ enum ExplainCommand: BoundArgumentCommand {
         @Opt("plan", help: "the buyer's plan, by id")
         var plan: String?
 
+        @Opt("travel", help: "the buyer's travel zone, by id")
+        var travel: String?
+
+        @Opt("visits", help: "visits to the buyer (default: one per unit, every session)")
+        var visits: Int?
+
         init() {}
     }
 
@@ -270,6 +280,7 @@ enum ExplainCommand: BoundArgumentCommand {
         invocation: ParsedInvocation
     ) async throws {
         let (menu, notes) = try options.flags.menu(file: options.file)
+        if options.visits != nil, options.travel == nil { throw CLIError.visitsWithoutZone }
         notes.forEach { print($0) }
         var inputs: [String: Value] = [:]
         for text in options.inputs {
@@ -282,7 +293,8 @@ enum ExplainCommand: BoundArgumentCommand {
             picks: try options.picks.map(Pick.init(parsing:)),
             inputs: inputs,
             surcharges: options.surcharges,
-            plan: options.plan
+            plan: options.plan,
+            travel: options.travel.map { Travel(zone: $0, visits: options.visits) }
         )
         let quote = try menu.quote(selection)
         let render = Render(menu: menu)
@@ -297,6 +309,9 @@ enum ExplainCommand: BoundArgumentCommand {
         }
         if let discount = quote.discount {
             print("  \(discount.plan.name): −\(render.number(discount.plan.discount))% on \(render.money(discount.covered)) = −\(render.money(discount.amount))")
+        }
+        if let travel = quote.travel {
+            print("  + travel, \(travel.zone.name): \(render.number(travel.visits)) × \(render.money(travel.zone.perVisit ?? 0)) = \(render.money(travel.amount))")
         }
         if let margin = quote.margin {
             print("")

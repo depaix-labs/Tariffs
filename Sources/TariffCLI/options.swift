@@ -124,6 +124,7 @@ enum CLIError: Error, CustomStringConvertible {
     case noMenu
     case badKind(String)
     case badNumber(String, String)
+    case visitsWithoutZone
     case unreadable(String, String)
     case failed(Int)
 
@@ -135,6 +136,8 @@ enum CLIError: Error, CustomStringConvertible {
             "unknown kind \(kind); have \(Schedule.Kind.allCases.map(\.rawValue).joined(separator: ", "))"
         case .badNumber(let flag, let text):
             "bad number in \(flag): \(text)"
+        case .visitsWithoutZone:
+            "--visits needs a zone: --travel near"
         case .unreadable(let file, let reason):
             "can't read \(file): \(reason)"
         case .failed(let count):

@@ -22,6 +22,7 @@ enum TariffsFlowSuite: TestFlowRegistry {
         fitFlow,
         roundingFlow,
         modifiersFlow,
+        travelFlow,
         checksFlow,
         treeFlow,
         sweepFlow,
@@ -238,6 +239,38 @@ let modifiersFlow = TestFlow(
     try Expect.equal(terms.count(for: 990), 2, "up to 1000")
     try Expect.equal(terms.count(for: 1000), 2, "1000 itself")
     try Expect.equal(terms.count(for: 1240), 3, "above 1000")
+    return []
+}
+
+let travelFlow = TestFlow(
+    "tariffs.travel",
+    title: "travel per visit comes after surcharges, counts in VAT and terms, not in the margin",
+    tags: ["tariffs", "travel"]
+) {
+    var menu = ladder()
+    menu.surcharges = [Surcharge(id: "complex", adjustment: Adjustment(kind: .percent, amount: 25, rounding: Rounding(unit: 5)))]
+    menu.tax = Tax(rate: 21)
+    menu.terms = Terms(instalments: 2, steps: [.init(above: 1000, instalments: 3)])
+    menu.parameters["hour"] = 100
+    menu.costs = Costs(formula: try Formula("hour * sessions"))
+    menu.travel = [TravelZone(id: "near", perVisit: 40), TravelZone(id: "far")]
+    func quote(_ travel: Travel?, _ surcharges: [String] = []) throws -> Quote {
+        try menu.quote(Selection(option: "small", surcharges: surcharges, travel: travel))
+    }
+
+    let every = try quote(Travel(zone: "NEAR"))
+    try Expect.equal(every.travel?.visits, 3, "every session")
+    try Expect.equal(every.total, 1110, "on top")
+    try Expect.equal(every.instalments, 3, "terms of the whole")
+    try near(every.excludingTax ?? 0, 1110 / 1.21, "VAT of the whole")
+    try Expect.equal(every.margin, try quote(nil).margin, "the margin leaves travel out")
+    try Expect.equal(try quote(Travel(zone: "near", visits: 1), ["complex"]).total, 1280, "no surcharge on travel")
+    try Expect.equal(try quote(Travel(zone: "near", visits: 0)).total, 990, "no visits")
+    try Expect.isNil(try quote(nil).travel, "no travel unless asked")
+
+    try Expect.throwsError("an unknown zone") { _ = try quote(Travel(zone: "nope")) }
+    try Expect.throwsError("a zone without an amount") { _ = try quote(Travel(zone: "far")) }
+    try Expect.throwsError("negative visits") { _ = try quote(Travel(zone: "near", visits: -1)) }
     return []
 }
 

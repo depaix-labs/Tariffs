@@ -14,6 +14,7 @@ Price menus of any shape, and the `tariff` CLI to work them out.
 
 - **Pins** are prices or unit prices an option must have. As many pins as free parameters solve the schedule exactly; more fit it by least squares. A solved parameter can be rounded (`step: 50`), and the others are solved again around it.
 - **Modifiers**: rounding (to a unit, up or down, or to an ending such as `…90`), VAT shown both ways, instalments by total, and surcharges (percent, add, total) applied in order.
+- **Travel**: an amount per visit by zone (`travel`), added after surcharges and discounts. A zone without an amount is agreed each time.
 - **Analysis**: unit price, against the entry rate, upgrade, relative step, marginal rate of the extra units, marginal ratio, top discount, spread.
 - **Checks**: prices rise with size, unit prices don't rise, no combination of other options gives as many units for less, uneven steps, endings.
 - **Sweep**: every combination of parameter ranges on a grid through the menu's own values, filtered by ending and validity.

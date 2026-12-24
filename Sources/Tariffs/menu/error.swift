@@ -4,6 +4,8 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
     case unknownOption(String)
     case unknownVariant(String)
     case unknownSurcharge(String)
+    case unknownZone(String)
+    case travel(String, String)
     case noQuantity(String, measure: String?)
     case notPositive(String, Double)
     case pinNeedsOneTarget(String)
@@ -39,6 +41,10 @@ public enum TariffError: Error, Sendable, Equatable, CustomStringConvertible {
             "no variant \(name)"
         case .unknownSurcharge(let name):
             "no surcharge \(name)"
+        case .unknownZone(let id):
+            "no travel zone \(id)"
+        case .travel(let id, let message):
+            "travel zone \(id) \(message)"
         case .noQuantity(let option, let measure):
             "option \(option) has no \(measure ?? "unit") quantity, needed for a unit price or this schedule"
         case .notPositive(let name, let value):

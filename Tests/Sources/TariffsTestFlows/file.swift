@@ -26,6 +26,8 @@ let fileFlow = TestFlow(
     try Expect.equal(try menu.price(of: ["small"], surcharges: ["complex"]), 1240, "surcharge")
     try Expect.equal(menu.terms?.count(for: 1490), 3, "terms")
 
+    try Expect.equal(menu.travel, [TravelZone(id: "near", name: "Nearby", perVisit: 40), TravelZone(id: "far", name: "Further away")], "travel zones")
+
     let steep = try menu.applying(menu.variant("steep"))
     try Expect.equal(try steep.analysis().rows.map(\.price), [870, 1320, 1770], "steep")
     let medium = try menu.applying(menu.variant("medium-290"))

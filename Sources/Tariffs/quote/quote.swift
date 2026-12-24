@@ -9,23 +9,27 @@ public struct Selection: Codable, Sendable, Equatable {
     public var surcharges: [String]
     /// The buyer's plan, by id: its discount applies after surcharges.
     public var plan: String?
+    /// Visits to the buyer: added last, so no surcharge or discount applies to them.
+    public var travel: Travel?
 
     public init(
         option: String = "",
         picks: [Pick] = [],
         inputs: [String: Value] = [:],
         surcharges: [String] = [],
-        plan: String? = nil
+        plan: String? = nil,
+        travel: Travel? = nil
     ) {
         self.option = option
         self.picks = picks
         self.inputs = inputs
         self.surcharges = surcharges
         self.plan = plan
+        self.travel = travel
     }
 
     enum CodingKeys: String, CodingKey {
-        case option, picks, inputs, surcharges, plan
+        case option, picks, inputs, surcharges, plan, travel
     }
 
     public init(
@@ -37,7 +41,8 @@ public struct Selection: Codable, Sendable, Equatable {
             picks: try container.decodeIfPresent([Pick].self, forKey: .picks) ?? [],
             inputs: try container.decodeIfPresent([String: Value].self, forKey: .inputs) ?? [:],
             surcharges: try container.decodeIfPresent([String].self, forKey: .surcharges) ?? [],
-            plan: try container.decodeIfPresent(String.self, forKey: .plan)
+            plan: try container.decodeIfPresent(String.self, forKey: .plan),
+            travel: try container.decodeIfPresent(Travel.self, forKey: .travel)
         )
     }
 
@@ -151,6 +156,13 @@ public struct Quote: Sendable, Equatable {
         public let amount: Double
     }
 
+    /// Visits to the buyer.
+    public struct TravelCharge: Sendable, Equatable {
+        public let zone: TravelZone
+        public let visits: Double
+        public let amount: Double
+    }
+
     public let option: Option
     /// The option's own price (its formula, schedule or fixed price), picks
     /// included when the formula reads them.
@@ -161,13 +173,15 @@ public struct Quote: Sendable, Equatable {
     public let picks: [Quote.Line]
     public let surcharges: [Applied]
     public let discount: Discount?
+    public let travel: TravelCharge?
+    /// Travel included.
     public let total: Double
     public let steps: [Step]
     public let excludingTax: Double?
     public let instalments: Int?
-    /// Costs against the total, when the menu has costs.
+    /// Costs against the total without travel, when the menu has costs.
     public let margin: Margin?
-    /// Value to the buyer against the total: the option's value formula, or
+    /// Value to the buyer against the total without travel: the option's value formula, or
     /// the sum of the picks' values when only they have one.
     public let captured: Captured?
 }
@@ -298,6 +312,15 @@ extension Menu {
                 total = after
             }
         }
+
+        // Travel pays for the driving: it is no part of the price that
+        // margins and value are measured on.
+        let price = total
+        let units = (schedule?.on ?? unit).flatMap { unit in
+            option.measure(unit) ?? (picked.count == 1 ? picked[0].option.measure(unit) : nil)
+        }
+        let travel = try selection.travel.map { try charge($0, units: units) }
+        total += travel?.amount ?? 0
         return Quote(
             option: option,
             base: base,
@@ -305,15 +328,16 @@ extension Menu {
             picks: lines,
             surcharges: applied,
             discount: discount,
+            travel: travel,
             total: total,
             steps: steps,
             excludingTax: tax?.excluding(total),
             instalments: terms?.count(for: total),
-            margin: try margin(price: total, values: costValues, children: children, exact: exact),
-            captured: try captured(option, price: total, values: costValues, children: children)
+            margin: try margin(price: price, values: costValues, children: children, exact: exact),
+            captured: try captured(option, price: price, values: costValues, children: children)
                 ?? (pickValues.isEmpty ? nil : Captured(
                     value: pickValues.map(\.value).reduce(0, +),
-                    price: total,
+                    price: price,
                     steps: pickValues.flatMap(\.steps)
                 ))
         )

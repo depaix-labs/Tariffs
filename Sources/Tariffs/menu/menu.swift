@@ -17,6 +17,8 @@ public struct Menu: Codable, Sendable, Equatable {
     public var tax: Tax?
     public var terms: Terms?
     public var surcharges: [Surcharge]
+    /// What a visit adds, by zone, nearest first.
+    public var travel: [TravelZone]
     public var variants: [Variant]
     /// Named constants formulas read (`base`, `overlap`); variants and fits change them.
     public var parameters: [String: Double]
@@ -53,6 +55,7 @@ public struct Menu: Codable, Sendable, Equatable {
         tax: Tax? = nil,
         terms: Terms? = nil,
         surcharges: [Surcharge] = [],
+        travel: [TravelZone] = [],
         variants: [Variant] = [],
         parameters: [String: Double] = [:],
         tables: [Table] = [],
@@ -76,6 +79,7 @@ public struct Menu: Codable, Sendable, Equatable {
         self.tax = tax
         self.terms = terms
         self.surcharges = surcharges
+        self.travel = travel
         self.variants = variants
         self.parameters = parameters
         self.tables = tables
@@ -91,7 +95,7 @@ public struct Menu: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, variants
+        case name, unit, currency, options, choice, schedule, rounding, tax, terms, surcharges, travel, variants
         case parameters, tables, observations, costs, plans, profiles, meters, thresholds, value, capture, market
     }
 
@@ -110,6 +114,7 @@ public struct Menu: Codable, Sendable, Equatable {
             tax: try container.decodeIfPresent(Tax.self, forKey: .tax),
             terms: try container.decodeIfPresent(Terms.self, forKey: .terms),
             surcharges: try container.decodeIfPresent([Surcharge].self, forKey: .surcharges) ?? [],
+            travel: try container.decodeIfPresent([TravelZone].self, forKey: .travel) ?? [],
             variants: try container.decodeIfPresent([Variant].self, forKey: .variants) ?? [],
             parameters: try container.decodeIfPresent([String: Double].self, forKey: .parameters) ?? [:],
             tables: try container.decodeIfPresent([Table].self, forKey: .tables) ?? [],
