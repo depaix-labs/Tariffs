@@ -11,7 +11,7 @@ let packageRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .deletingLastPathComponent()
 
-let fileFlow = TestFlow(
+let fileFlow = Test(
     "tariffs.file",
     title: "the example menu decodes from frame and from JSON; its variants give the prices they describe",
     tags: ["tariffs", "file"]

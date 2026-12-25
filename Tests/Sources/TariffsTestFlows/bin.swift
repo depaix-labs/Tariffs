@@ -5,17 +5,12 @@ import TestFlows
 @main
 enum TariffsTestFlowMain {
     static func main() async {
-        await TestFlowCLI.run(
-            suite: TariffsFlowSuite.self,
-            arguments: CommandLine.arguments
-        )
+        await TestFlowCLI.run(TariffsFlowSuite.suite)
     }
 }
 
-enum TariffsFlowSuite: TestFlowRegistry {
-    static let title = "Tariffs Test Flows"
-
-    static let flows: [TestFlow] = [
+enum TariffsFlowSuite {
+    static let suite = TestSuite("tariffs", title: "Tariffs Test Flows", tests: [
         equalStepsFlow,
         pinsFlow,
         slantsFlow,
@@ -37,7 +32,7 @@ enum TariffsFlowSuite: TestFlowRegistry {
         demandFlow,
         valueFlow,
         marketFlow,
-    ]
+    ])
 }
 
 /// Three options of 3, 5 and 7 units, priced 990 + i·500.
@@ -72,7 +67,7 @@ func prices(
     try menu.analysis().rows.map(\.price)
 }
 
-let equalStepsFlow = TestFlow(
+let equalStepsFlow = Test(
     "tariffs.equal-steps",
     title: "equal steps: prices, unit prices, marginal ratio, top discount, spread; the same ladder as a two-part tariff",
     tags: ["tariffs", "schedule"]
@@ -92,7 +87,7 @@ let equalStepsFlow = TestFlow(
     return [.field("ratio", "\(analysis.marginalRatios.first ?? 0)")]
 }
 
-let pinsFlow = TestFlow(
+let pinsFlow = Test(
     "tariffs.pins",
     title: "pins solve the ladder as the script did: two pins fix both, one keeps the step, kept parameters stay, rounding re-solves",
     tags: ["tariffs", "solve"]
@@ -143,7 +138,7 @@ let pinsFlow = TestFlow(
     return []
 }
 
-let slantsFlow = TestFlow(
+let slantsFlow = Test(
     "tariffs.slants",
     title: "the same ends as a quantity discount (power) and at equal ratios (geometric)",
     tags: ["tariffs", "schedule"]
@@ -172,7 +167,7 @@ let slantsFlow = TestFlow(
     return [.field("exponent", "\(exponent)")]
 }
 
-let fitFlow = TestFlow(
+let fitFlow = Test(
     "tariffs.fit",
     title: "more pins than parameters: least squares through all of them",
     tags: ["tariffs", "solve"]
@@ -192,7 +187,7 @@ let fitFlow = TestFlow(
     return []
 }
 
-let roundingFlow = TestFlow(
+let roundingFlow = Test(
     "tariffs.rounding",
     title: "rounding to a unit, up and down, to an ending; the menu rounds scheduled prices only",
     tags: ["tariffs", "modifiers"]
@@ -215,7 +210,7 @@ let roundingFlow = TestFlow(
     return []
 }
 
-let modifiersFlow = TestFlow(
+let modifiersFlow = Test(
     "tariffs.modifiers",
     title: "surcharges in order, VAT both ways, instalments by total",
     tags: ["tariffs", "modifiers"]
@@ -242,7 +237,7 @@ let modifiersFlow = TestFlow(
     return []
 }
 
-let travelFlow = TestFlow(
+let travelFlow = Test(
     "tariffs.travel",
     title: "travel per visit comes after surcharges, counts in VAT and terms, not in the margin",
     tags: ["tariffs", "travel"]
@@ -274,7 +269,7 @@ let travelFlow = TestFlow(
     return []
 }
 
-let checksFlow = TestFlow(
+let checksFlow = Test(
     "tariffs.checks",
     title: "monotone, no volume penalty, subadditive, uneven steps, endings",
     tags: ["tariffs", "checks"]
@@ -306,7 +301,7 @@ let checksFlow = TestFlow(
     return []
 }
 
-let treeFlow = TestFlow(
+let treeFlow = Test(
     "tariffs.tree",
     title: "sub-options: a nested schedule, add-ons, a bundle summed, a group without a price",
     tags: ["tariffs", "menu"]
@@ -350,7 +345,7 @@ let treeFlow = TestFlow(
     return []
 }
 
-let sweepFlow = TestFlow(
+let sweepFlow = Test(
     "tariffs.sweep",
     title: "a sweep's grid goes through the menu's own parameters; endings and validity filter it",
     tags: ["tariffs", "search"]

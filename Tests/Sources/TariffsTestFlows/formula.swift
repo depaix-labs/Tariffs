@@ -48,7 +48,7 @@ let workedExample = Selection(
     inputs: ["km": .number(10)]
 )
 
-let formulaFlow = TestFlow(
+let formulaFlow = Test(
     "tariffs.formula",
     title: "formulas parse with precedence, print back, and evaluate every function",
     tags: ["tariffs", "formula"]
@@ -84,7 +84,7 @@ let formulaFlow = TestFlow(
     return []
 }
 
-let quoteFlow = TestFlow(
+let quoteFlow = Test(
     "tariffs.quote",
     title: "the value equation: the worked example gives 2300 with every step traced; picks are checked",
     tags: ["tariffs", "quote"]
@@ -150,7 +150,7 @@ let quoteFlow = TestFlow(
     return [.field("total", "\(quote.total)")]
 }
 
-let fitParametersFlow = TestFlow(
+let fitParametersFlow = Test(
     "tariffs.fit-parameters",
     title: "fitting recovers parameters from prices the model made, and moves measures and table entries",
     tags: ["tariffs", "fit"]
@@ -185,7 +185,7 @@ let fitParametersFlow = TestFlow(
     return [.field("fit", "\(result.values) in \(result.iterations) iterations")]
 }
 
-let valueFileFlow = TestFlow(
+let valueFileFlow = Test(
     "tariffs.value-file",
     title: "the value example decodes from frame, with observations, and variants set menu parameters",
     tags: ["tariffs", "file"]
@@ -206,7 +206,7 @@ let valueFileFlow = TestFlow(
     return []
 }
 
-let costsFlow = TestFlow(
+let costsFlow = Test(
     "tariffs.costs",
     title: "costs per option: margin, share, contribution per hour, the floor price; the margin floor check; quotes carry them",
     tags: ["tariffs", "costs"]
@@ -245,7 +245,7 @@ let costsFlow = TestFlow(
     return []
 }
 
-let plansFlow = TestFlow(
+let plansFlow = Test(
     "tariffs.plans",
     title: "plans: a discount on covered options after surcharges, break-even spends, allowances and caps, self-selection",
     tags: ["tariffs", "plans"]
@@ -304,7 +304,7 @@ let plansFlow = TestFlow(
     return [.field("crossing", "\(crossing.spend)")]
 }
 
-let leversFlow = TestFlow(
+let leversFlow = Test(
     "tariffs.levers",
     title: "profit levers over the profiles, the volume a price change needs, buyer margins and the flat-rate loss, price thresholds",
     tags: ["tariffs", "levers"]
@@ -374,7 +374,7 @@ func demandMenu(
     )
 }
 
-let demandFlow = TestFlow(
+let demandFlow = Test(
     "tariffs.demand",
     title: "price-response curves fit their estimates; the optimum matches the closed forms; rounding, edges, the profit sweep",
     tags: ["tariffs", "demand"]
@@ -439,7 +439,7 @@ let demandFlow = TestFlow(
     return [.field("example best ladder", best.prices.map(\.description).joined(separator: " / "))]
 }
 
-let valueFlow = TestFlow(
+let valueFlow = Test(
     "tariffs.value",
     title: "value capture: price over value per option and per quote, the buyer's surplus, the value check and its band",
     tags: ["tariffs", "value"]
@@ -478,7 +478,7 @@ let valueFlow = TestFlow(
     return [.field("worked example capture", "\(worked.captured?.share ?? 0)")]
 }
 
-let marketFlow = TestFlow(
+let marketFlow = Test(
     "tariffs.market",
     title: "cannibalisation: choice shares, diversion, fitting to scenarios, equal markups at the joint optimum, cross elasticities",
     tags: ["tariffs", "market"]
